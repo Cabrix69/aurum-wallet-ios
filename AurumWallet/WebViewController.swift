@@ -1,11 +1,13 @@
 import UIKit
 import WebKit
+import AppIntents
 import UserNotifications
 
 /// Wrapper WKWebView per il portafoglio PRIVATE.
 /// Il delegato risponde "grant" alla richiesta di giroscopio: la pagina
 /// riceve il permesso senza mostrare il prompt di sistema.
 final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, UNUserNotificationCenterDelegate {
+    static weak var current: WebViewController?
     private var webView: WKWebView!
     private var retryWork: DispatchWorkItem?
     private let startURL = URL(string: "https://aurum-house-portafoglio-8bsp3f.freebuff.site/")!
@@ -69,6 +71,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        WebViewController.current = self
         UNUserNotificationCenter.current().delegate = self
         load()
     }
@@ -261,6 +264,9 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             """
             self.webView.evaluateJavaScript(js, completionHandler: nil)
         }
+
+        // Comando Rapido: se è stato richiesto un pagamento, apri la carta.
+        self.consumeShortcutAmount()
     }
 
     // Mostra la notifica anche mentre l'app è in primo piano.
@@ -276,6 +282,14 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         }
     }
 
+    func consumeShortcutAmount() {
+        guard let amount = UserDefaults.standard.string(forKey: "shortcutAmount") else { return }
+        UserDefaults.standard.removeObject(forKey: "shortcutAmount")
+        let escaped = amount.replacingOccurrences(of: "'", with: "\\'")
+        let js = "if (typeof shortcutPay === 'function') shortcutPay('\(escaped)');"
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     private func scheduleRetry() {
         retryWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -284,5 +298,33 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         }
         retryWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+    }
+}
+// MARK: - Comandi Rapidi (App Intents)
+struct PayShortcutIntent: AppIntent {
+    static var title: LocalizedStringResource = "Paga con Private Wallet"
+    static var description = IntentDescription("Apre la carta per il pagamento contactless con l'importo scelto.")
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Importo")
+    var amount: String
+
+    func perform() async throws -> some IntentResult {
+        await MainActor.run {
+            UserDefaults.standard.set(amount, forKey: "shortcutAmount")
+            WebViewController.current?.consumeShortcutAmount()
+        }
+        return .result()
+    }
+}
+
+struct PrivateWalletShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: PayShortcutIntent(),
+            phrases: ["Paga con \\(.applicationName)", "Paga \\(.applicationName)"],
+            shortTitle: "Paga",
+            systemImageName: "creditcard"
+        )
     }
 }
