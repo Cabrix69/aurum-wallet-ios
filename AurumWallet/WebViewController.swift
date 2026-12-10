@@ -5,7 +5,7 @@ import UserNotifications
 /// Wrapper WKWebView per il portafoglio PRIVATE.
 /// Il delegato risponde "grant" alla richiesta di giroscopio: la pagina
 /// riceve il permesso senza mostrare il prompt di sistema.
-final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, UNUserNotificationCenterDelegate {
     private var webView: WKWebView!
     private var retryWork: DispatchWorkItem?
     private let startURL = URL(string: "https://aurum-house-portafoglio-8bsp3f.freebuff.site/")!
@@ -69,6 +69,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        UNUserNotificationCenter.current().delegate = self
         load()
     }
 
@@ -259,6 +260,19 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             })();
             """
             self.webView.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    // Mostra la notifica anche mentre l'app è in primo piano.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        if #available(iOS 14.0, *) {
+            completionHandler([.banner, .sound])
+        } else {
+            completionHandler([.alert, .sound])
         }
     }
 
