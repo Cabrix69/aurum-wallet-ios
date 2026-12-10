@@ -1,7 +1,7 @@
 import UIKit
 import WebKit
 
-/// Wrapper WKWebView per il portafoglio AURUM.
+/// Wrapper WKWebView per il portafoglio PRIVATE.
 /// Il delegato risponde "grant" alla richiesta di giroscopio: la pagina
 /// riceve il permesso senza mostrare il prompt di sistema.
 final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDelegate {
