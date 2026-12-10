@@ -294,6 +294,8 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
 
     func consumeShortcutAmount() {
         guard let amount = UserDefaults.standard.string(forKey: "shortcutAmount") else { return }
+        // Non consumare se la pagina non è ancora caricata: didFinish() riproverà.
+        guard webView.url != nil && !webView.isLoading else { return }
         UserDefaults.standard.removeObject(forKey: "shortcutAmount")
         let cardId = UserDefaults.standard.string(forKey: "shortcutCard")
         UserDefaults.standard.removeObject(forKey: "shortcutCard")
@@ -329,9 +331,7 @@ struct PayShortcutIntent: AppIntent {
         await MainActor.run {
             if !amount.isEmpty { UserDefaults.standard.set(amount, forKey: "shortcutAmount") }
             UserDefaults.standard.set(card.id, forKey: "shortcutCard")
-            if WebViewController.current?.webView.url != nil && !(WebViewController.current?.webView.isLoading ?? true) {
-                WebViewController.current?.consumeShortcutAmount()
-            }
+            WebViewController.current?.consumeShortcutAmount()
         }
         return .result()
     }
