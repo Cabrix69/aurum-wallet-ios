@@ -158,7 +158,9 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
                 DispatchQueue.main.async {
                     let state = granted ? "granted" : "denied"
                     let on = granted ? "true" : "false"
-                    self.webView.evaluateJavaScript("window.__nativeNotifyPermission='\(state)'; if(typeof notifyCfg!=='undefined'){notifyCfg.on=\(on); if(typeof saveNotify==='function')saveNotify();} if(typeof paintNotify==='function')paintNotify();", completionHandler: nil)
+                    self.webView.evaluateJavaScript("window.__nativeNotifyPermission='" + state + "';", completionHandler: nil)
+                    self.webView.evaluateJavaScript("if(typeof notifyCfg!=='undefined'){notifyCfg.on=" + on + "; if(typeof saveNotify==='function')saveNotify();}", completionHandler: nil)
+                    self.webView.evaluateJavaScript("if(typeof paintNotify==='function')paintNotify();", completionHandler: nil)
                 }
             }
             return
@@ -167,8 +169,8 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
 
     private func scheduleLocalNotification(title: String, body: String) {
         let center = UNUserNotificationCenter.current()
-        center.getAuthorizationStatus { status in
-            guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional || settings.authorizationStatus == .ephemeral else { return }
             DispatchQueue.main.async {
                 let content = UNMutableNotificationContent()
                 content.title = title
@@ -223,15 +225,16 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         webView.evaluateJavaScript("if (typeof primeTilt === 'function') primeTilt();", completionHandler: nil)
 
         // Stato permesso notifiche native, per la UI impostazioni.
-        UNUserNotificationCenter.current().getAuthorizationStatus { status in
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
             DispatchQueue.main.async {
                 let s: String
-                switch status {
+                switch settings.authorizationStatus {
                 case .authorized, .provisional, .ephemeral: s = "granted"
                 case .denied: s = "denied"
                 default: s = "default"
                 }
-                self.webView.evaluateJavaScript("window.__nativeNotifyPermission='\(s)'; if(typeof paintNotify==='function')paintNotify();", completionHandler: nil)
+                self.webView.evaluateJavaScript("window.__nativeNotifyPermission='" + s + "';", completionHandler: nil)
+                self.webView.evaluateJavaScript("if(typeof paintNotify==='function')paintNotify();", completionHandler: nil)
             }
         }
 
