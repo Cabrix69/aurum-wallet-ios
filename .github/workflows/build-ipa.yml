@@ -46,6 +46,14 @@ jobs:
           name: build-log
           path: build.log
           if-no-files-found: ignore
+      - name: Commit build log to repo on failure
+        if: failure()
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add build.log
+          git commit -m "build log" || true
+          git push origin main || true
 
       - name: Validate bundle metadata
         run: |
