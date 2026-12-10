@@ -169,13 +169,15 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         let center = UNUserNotificationCenter.current()
         center.getAuthorizationStatus { status in
             guard status == .authorized || status == .provisional || status == .ephemeral else { return }
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            content.sound = .default
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
-            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
-            center.add(request, withCompletionHandler: nil)
+            DispatchQueue.main.async {
+                let content = UNMutableNotificationContent()
+                content.title = title
+                content.body = body
+                content.sound = .default
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+                let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
+                center.add(request, withCompletionHandler: { _ in })
+            }
         }
     }
 
