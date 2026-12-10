@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import AppIntents
 import UserNotifications
+import LocalAuthentication
 
 /// Wrapper WKWebView per il portafoglio PRIVATE.
 /// Il delegato risponde "grant" alla richiesta di giroscopio: la pagina
@@ -30,6 +31,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         ucc.add(self, name: "notify")
         ucc.add(self, name: "requestNotifyPermission")
         ucc.add(self, name: "cards")
+        ucc.add(self, name: "biometric")
 
         // Ponte JS: invia un dump di localStorage a Swift in modo periodico.
         let script = WKUserScript(source: """
@@ -164,6 +166,29 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             } else if let dict = message.body as? [String: Any],
                       let data = try? JSONSerialization.data(withJSONObject: dict) {
                 UserDefaults.standard.set(String(data: data, encoding: .utf8), forKey: "walletCards")
+            }
+            return
+        }
+        if message.name == "biometric" {
+            let context = LAContext()
+            var error: NSError?
+            let reason = "Autorizza il pagamento"
+            let policy: LAPolicy
+            if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) {
+                policy = .deviceOwnerAuthenticationWithBiometrics
+            } else if context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) {
+                policy = .deviceOwnerAuthentication
+            } else {
+                DispatchQueue.main.async {
+                    self.webView.evaluateJavaScript("if (typeof window.__biometricCallback === 'function') window.__biometricCallback(true);", completionHandler: nil)
+                }
+                return
+            }
+            context.evaluatePolicy(policy, localizedReason: reason) { success, _ in
+                DispatchQueue.main.async {
+                    let js = "if (typeof window.__biometricCallback === 'function') window.__biometricCallback(" + (success ? "true" : "false") + ");"
+                    self.webView.evaluateJavaScript(js, completionHandler: nil)
+                }
             }
             return
         }
