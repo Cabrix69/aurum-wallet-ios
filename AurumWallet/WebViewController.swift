@@ -4,10 +4,16 @@ import WebKit
 /// Wrapper WKWebView per il portafoglio PRIVATE.
 /// Il delegato risponde "grant" alla richiesta di giroscopio: la pagina
 /// riceve il permesso senza mostrare il prompt di sistema.
-final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDelegate {
+final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     private var webView: WKWebView!
     private var retryWork: DispatchWorkItem?
     private let startURL = URL(string: "https://aurum-house-portafoglio-8bsp3f.freebuff.site/")!
+
+    /// File di backup nella cartella Documenti (visibile in Files app).
+    private var backupFileURL: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        return docs.appendingPathComponent("private-wallet-backup.json")
+    }
 
     override func loadView() {
         let config = WKWebViewConfiguration()
@@ -15,6 +21,32 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+
+        let ucc = config.userContentController
+        ucc.add(self, name: "backup")
+
+        // Ponte JS: invia un dump di localStorage a Swift in modo periodico.
+        let script = WKUserScript(source: """
+        (function(){
+          if (window.__pwBackupInstalled) return; window.__pwBackupInstalled = true;
+          function dump() {
+            try {
+              var out = {};
+              for (var i = 0; i < localStorage.length; i++) {
+                var k = localStorage.key(i);
+                if (k && (k.indexOf('private.') === 0 || k.indexOf('aurum.') === 0)) out[k] = localStorage.getItem(k);
+              }
+              window.webkit.messageHandlers.backup.postMessage(JSON.stringify(out));
+            } catch (e) {}
+          }
+          window.__pwDump = dump;
+          setTimeout(dump, 3000);
+          setInterval(dump, 60000);
+          document.addEventListener('visibilitychange', function(){ if (document.hidden) dump(); });
+          window.addEventListener('pagehide', dump);
+        })();
+        """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        ucc.addUserScript(script)
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.uiDelegate = self
@@ -96,6 +128,15 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         present(ac, animated: true)
     }
 
+    // MARK: - Script message handler (backup)
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "backup", let body = message.body as? String else { return }
+        do {
+            try body.write(to: backupFileURL, atomically: true, encoding: .utf8)
+        } catch {}
+    }
+
     // MARK: - Navigazione
 
     func webView(
@@ -136,6 +177,29 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         // Attiva il giroscopio come su ABT Wallet: appena la pagina è pronta,
         // primiamo il sensore senza attendere un gesto dell'utente.
         webView.evaluateJavaScript("if (typeof primeTilt === 'function') primeTilt();", completionHandler: nil)
+
+        // Ripristino automatico: se localStorage è vuoto e esiste un backup, lo carico.
+        webView.evaluateJavaScript("localStorage.length") { [weak self] result, _ in
+            guard let self = self else { return }
+            let count = (result as? Int) ?? 0
+            if count > 0 { return }
+            guard FileManager.default.fileExists(atPath: self.backupFileURL.path),
+                  let data = try? Data(contentsOf: self.backupFileURL),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            let escaped = json
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "'", with: "\\'")
+            let js = """
+            (function(){
+              try {
+                var d = JSON.parse('\(escaped)');
+                for (var k in d) { if (Object.prototype.hasOwnProperty.call(d, k)) localStorage.setItem(k, d[k]); }
+                location.reload();
+              } catch (e) {}
+            })();
+            """
+            self.webView.evaluateJavaScript(js, completionHandler: nil)
+        }
     }
 
     private func scheduleRetry() {
