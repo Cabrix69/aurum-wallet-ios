@@ -83,7 +83,8 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
 
     private func load() {
         retryWork?.cancel()
-        webView.load(URLRequest(url: startURL, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
+        // Mostra subito la copia in cache (se presente) e aggiorna in rete: più veloce e funziona offline.
+        webView.load(URLRequest(url: startURL, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 8))
     }
 
     // MARK: - Permessi
@@ -283,6 +284,6 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             self.webView.load(URLRequest(url: self.startURL))
         }
         retryWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
     }
 }
