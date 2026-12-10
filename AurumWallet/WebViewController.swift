@@ -306,7 +306,7 @@ struct PayShortcutIntent: AppIntent {
     static var description = IntentDescription("Apre la carta per il pagamento contactless con l'importo scelto.")
     static var openAppWhenRun: Bool = true
 
-    @Parameter(title: "Importo")
+    @Parameter(title: "Importo", default: "")
     var amount: String
 
     func perform() async throws -> some IntentResult {
@@ -321,7 +321,7 @@ struct PayShortcutIntent: AppIntent {
 struct PrivateWalletShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-            intent: PayShortcutIntent(amount: ""),
+            intent: PayShortcutIntent(),
             phrases: ["Paga con \(.applicationName)", "Paga \(.applicationName)"],
             shortTitle: "Paga",
             systemImageName: "creditcard"
