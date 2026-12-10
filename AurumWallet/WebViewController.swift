@@ -73,6 +73,29 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         decisionHandler(.grant)
     }
 
+    // MARK: - Alert JS (alert/confirm/prompt nativi, come in Safari)
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let ac = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        present(ac, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let ac = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: "Annulla", style: .cancel) { _ in completionHandler(false) })
+        ac.addAction(UIAlertAction(title: "OK", style: .destructive) { _ in completionHandler(true) })
+        present(ac, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        let ac = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+        ac.addTextField { tf in tf.text = defaultText }
+        ac.addAction(UIAlertAction(title: "Annulla", style: .cancel) { _ in completionHandler(nil) })
+        ac.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(ac.textFields?.first?.text) })
+        present(ac, animated: true)
+    }
+
     // MARK: - Navigazione
 
     func webView(
