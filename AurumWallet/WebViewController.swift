@@ -10,7 +10,6 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     static weak var current: WebViewController?
     private var webView: WKWebView!
     private var retryWork: DispatchWorkItem?
-    private var isConsumingShortcut = false
     private let startURL = URL(string: "https://aurum-house-portafoglio-8bsp3f.freebuff.site/")!
 
     /// File di backup nella cartella Documenti (visibile in Files app).
@@ -294,21 +293,14 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     }
 
     func consumeShortcutAmount() {
-        guard !isConsumingShortcut else { return }
         guard let amount = UserDefaults.standard.string(forKey: "shortcutAmount") else { return }
-        isConsumingShortcut = true
+        UserDefaults.standard.removeObject(forKey: "shortcutAmount")
         let cardId = UserDefaults.standard.string(forKey: "shortcutCard")
+        UserDefaults.standard.removeObject(forKey: "shortcutCard")
         let escaped = amount.replacingOccurrences(of: "'", with: "\\'")
         let escapedCard = (cardId ?? "").replacingOccurrences(of: "'", with: "\\'")
-        let js = "(function(){ if (typeof shortcutPay === 'function') { shortcutPay('\(escaped)', '\(escapedCard)'); return true; } return false; })()"
-        webView.evaluateJavaScript(js) { [weak self] result, _ in
-            guard let self = self else { return }
-            if let ok = result as? Bool, ok {
-                UserDefaults.standard.removeObject(forKey: "shortcutAmount")
-                UserDefaults.standard.removeObject(forKey: "shortcutCard")
-            }
-            self.isConsumingShortcut = false
-        }
+        let js = "if (typeof shortcutPay === 'function') shortcutPay('\(escaped)', '\(escapedCard)');"
+        webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
     private func scheduleRetry() {
