@@ -1,5 +1,6 @@
 import UIKit
 import WebKit
+import UserNotifications
 
 /// Wrapper WKWebView per il portafoglio PRIVATE.
 /// Il delegato risponde "grant" alla richiesta di giroscopio: la pagina
@@ -24,6 +25,8 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
 
         let ucc = config.userContentController
         ucc.add(self, name: "backup")
+        ucc.add(self, name: "notify")
+        ucc.add(self, name: "requestNotifyPermission")
 
         // Ponte JS: invia un dump di localStorage a Swift in modo periodico.
         let script = WKUserScript(source: """
@@ -131,10 +134,49 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     // MARK: - Script message handler (backup)
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "backup", let body = message.body as? String else { return }
-        do {
-            try body.write(to: backupFileURL, atomically: true, encoding: .utf8)
-        } catch {}
+        if message.name == "backup" {
+            guard let body = message.body as? String else { return }
+            do {
+                try body.write(to: backupFileURL, atomically: true, encoding: .utf8)
+            } catch {}
+            return
+        }
+        if message.name == "notify" {
+            var title = "Private Wallet"
+            var body = ""
+            if let dict = message.body as? [String: Any] {
+                if let t = dict["title"] as? String { title = t }
+                if let b = dict["body"] as? String { body = b }
+            } else if let str = message.body as? String {
+                body = str
+            }
+            scheduleLocalNotification(title: title, body: body)
+            return
+        }
+        if message.name == "requestNotifyPermission" {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                DispatchQueue.main.async {
+                    let state = granted ? "granted" : "denied"
+                    let on = granted ? "true" : "false"
+                    self.webView.evaluateJavaScript("window.__nativeNotifyPermission='\(state)'; if(typeof notifyCfg!=='undefined'){notifyCfg.on=\(on); if(typeof saveNotify==='function')saveNotify();} if(typeof paintNotify==='function')paintNotify();", completionHandler: nil)
+                }
+            }
+            return
+        }
+    }
+
+    private func scheduleLocalNotification(title: String, body: String) {
+        let center = UNUserNotificationCenter.current()
+        center.getAuthorizationStatus { status in
+            guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
+            center.add(request, withCompletionHandler: nil)
+        }
     }
 
     // MARK: - Navigazione
@@ -177,6 +219,19 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         // Attiva il giroscopio come su ABT Wallet: appena la pagina è pronta,
         // primiamo il sensore senza attendere un gesto dell'utente.
         webView.evaluateJavaScript("if (typeof primeTilt === 'function') primeTilt();", completionHandler: nil)
+
+        // Stato permesso notifiche native, per la UI impostazioni.
+        UNUserNotificationCenter.current().getAuthorizationStatus { status in
+            DispatchQueue.main.async {
+                let s: String
+                switch status {
+                case .authorized, .provisional, .ephemeral: s = "granted"
+                case .denied: s = "denied"
+                default: s = "default"
+                }
+                self.webView.evaluateJavaScript("window.__nativeNotifyPermission='\(s)'; if(typeof paintNotify==='function')paintNotify();", completionHandler: nil)
+            }
+        }
 
         // Ripristino automatico: se localStorage è vuoto e esiste un backup, lo carico.
         webView.evaluateJavaScript("localStorage.length") { [weak self] result, _ in
