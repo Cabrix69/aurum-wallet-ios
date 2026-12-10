@@ -329,14 +329,7 @@ struct PayShortcutIntent: AppIntent {
         await MainActor.run {
             if !amount.isEmpty { UserDefaults.standard.set(amount, forKey: "shortcutAmount") }
             UserDefaults.standard.set(card.id, forKey: "shortcutCard")
-            // Consuma subito solo se la pagina è già caricata; altrimenti
-            // didFinish() penserà a consumare quando la pagina è pronta.
-            if let vc = WebViewController.current {
-                let wv = vc.webView
-                if wv.url != nil && !wv.isLoading {
-                    vc.consumeShortcutAmount()
-                }
-            }
+            WebViewController.current?.consumeShortcutAmount()
         }
         return .result()
     }
