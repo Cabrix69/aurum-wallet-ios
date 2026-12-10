@@ -329,7 +329,12 @@ struct PayShortcutIntent: AppIntent {
         await MainActor.run {
             if !amount.isEmpty { UserDefaults.standard.set(amount, forKey: "shortcutAmount") }
             UserDefaults.standard.set(card.id, forKey: "shortcutCard")
-            WebViewController.current?.consumeShortcutAmount()
+            if let vc = WebViewController.current {
+                let wv = vc.webView
+                if wv.url != nil {
+                    vc.consumeShortcutAmount()
+                }
+            }
         }
         return .result()
     }
