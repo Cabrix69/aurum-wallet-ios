@@ -311,7 +311,7 @@ struct PayShortcutIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         await MainActor.run {
-            UserDefaults.standard.set(amount, forKey: "shortcutAmount")
+            if !amount.isEmpty { UserDefaults.standard.set(amount, forKey: "shortcutAmount") }
             WebViewController.current?.consumeShortcutAmount()
         }
         return .result()
@@ -321,7 +321,7 @@ struct PayShortcutIntent: AppIntent {
 struct PrivateWalletShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-            intent: PayShortcutIntent(),
+            intent: PayShortcutIntent(amount: ""),
             phrases: ["Paga con \\(.applicationName)", "Paga \\(.applicationName)"],
             shortTitle: "Paga",
             systemImageName: "creditcard"
