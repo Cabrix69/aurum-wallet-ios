@@ -329,11 +329,8 @@ struct PayShortcutIntent: AppIntent {
         await MainActor.run {
             if !amount.isEmpty { UserDefaults.standard.set(amount, forKey: "shortcutAmount") }
             UserDefaults.standard.set(card.id, forKey: "shortcutCard")
-            if let vc = WebViewController.current {
-                let wv = vc.webView
-                if wv.url != nil {
-                    vc.consumeShortcutAmount()
-                }
+            if WebViewController.current?.webView.url != nil && !(WebViewController.current?.webView.isLoading ?? true) {
+                WebViewController.current?.consumeShortcutAmount()
             }
         }
         return .result()
