@@ -322,7 +322,7 @@ struct PrivateWalletShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: PayShortcutIntent(amount: ""),
-            phrases: ["Paga con \\(.applicationName)", "Paga \\(.applicationName)"],
+            phrases: ["Paga con \(.applicationName)", "Paga \(.applicationName)"],
             shortTitle: "Paga",
             systemImageName: "creditcard"
         )
