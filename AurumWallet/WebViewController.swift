@@ -323,16 +323,12 @@ struct PayShortcutIntent: AppIntent {
     var amount: String
 
     @Parameter(title: "Carta")
-    var card: PaymentCardEntity?
+    var card: PaymentCardEntity
 
     func perform() async throws -> some IntentResult {
         await MainActor.run {
             if !amount.isEmpty { UserDefaults.standard.set(amount, forKey: "shortcutAmount") }
-            if let card {
-                UserDefaults.standard.set(card.id, forKey: "shortcutCard")
-            } else {
-                UserDefaults.standard.removeObject(forKey: "shortcutCard")
-            }
+            UserDefaults.standard.set(card.id, forKey: "shortcutCard")
             WebViewController.current?.consumeShortcutAmount()
         }
         return .result()
@@ -355,9 +351,7 @@ struct PaymentCardQuery: EntityQuery {
         return identifiers.compactMap { id in cards.first { $0.id == id } }
     }
     func suggestedEntities() async throws -> [PaymentCardEntity] {
-        var cards = loadPaymentCards()
-        cards.insert(PaymentCardEntity(id: "__every__", title: "Ogni volta"), at: 0)
-        return cards
+        return loadPaymentCards()
     }
     func entities(matching string: String) async throws -> [PaymentCardEntity] {
         loadPaymentCards().filter { $0.title.localizedCaseInsensitiveContains(string) }
