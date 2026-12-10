@@ -51,7 +51,7 @@ jobs:
           MINOS=$(plutil -extract MinimumOSVersion raw "$APP/Info.plist")
           MOTION=$(plutil -extract NSMotionUsageDescription raw "$APP/Info.plist")
           EXE=$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")
-          test "$ID" = "com.aurum.wallet"
+          test "$ID" = "com.private.wallet"
           test "$VERSION" = "1.0"
           test -n "$MOTION"
           test -n "$EXE"
@@ -87,6 +87,6 @@ jobs:
           TAG="ipa-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" AurumWallet.ipa \
             --repo "$GITHUB_REPOSITORY" \
-            --title "AURUM Wallet $TAG" \
+            --title "Private Wallet $TAG" \
             --notes "IPA non firmata generata da GitHub Actions (commit $GITHUB_SHA)."
           echo "Scaricabile da: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/AurumWallet.ipa"
