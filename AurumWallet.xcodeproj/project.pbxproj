@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		1A0000000000000000000004 /* PrivateWallet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PrivateWallet.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A0000000000000000000004 /* AurumWallet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AurumWallet.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -28,7 +28,7 @@
 		1A0000000000000000000002 = {
 			isa = PBXGroup;
 			children = (
-				1A000000000000000000000F /* PrivateWallet */,
+				1A000000000000000000000F /* AurumWallet */,
 				1A0000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -36,7 +36,7 @@
 		1A0000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				1A0000000000000000000004 /* PrivateWallet.app */,
+				1A0000000000000000000004 /* AurumWallet.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -44,9 +44,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		1A0000000000000000000005 /* PrivateWallet */ = {
+		1A0000000000000000000005 /* AurumWallet */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 1A000000000000000000000A /* Build configuration list for PBXNativeTarget "PrivateWallet" */;
+			buildConfigurationList = 1A000000000000000000000A /* Build configuration list for PBXNativeTarget "AurumWallet" */;
 			buildPhases = (
 				1A0000000000000000000006 /* Sources */,
 				1A0000000000000000000007 /* Frameworks */,
@@ -57,13 +57,13 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				1A000000000000000000000F /* PrivateWallet */,
+				1A000000000000000000000F /* AurumWallet */,
 			);
-			name = PrivateWallet;
+			name = AurumWallet;
 			packageProductDependencies = (
 			);
-			productName = PrivateWallet;
-			productReference = 1A0000000000000000000004 /* PrivateWallet.app */;
+			productName = AurumWallet;
+			productReference = 1A0000000000000000000004 /* AurumWallet.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -81,7 +81,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 1A0000000000000000000009 /* Build configuration list for PBXProject "PrivateWallet" */;
+			buildConfigurationList = 1A0000000000000000000009 /* Build configuration list for PBXProject "AurumWallet" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -95,7 +95,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				1A0000000000000000000005 /* PrivateWallet */,
+				1A0000000000000000000005 /* AurumWallet */,
 			);
 		};
 /* End PBXProject section */
@@ -231,7 +231,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		1A0000000000000000000009 /* Build configuration list for PBXProject "PrivateWallet" */ = {
+		1A0000000000000000000009 /* Build configuration list for PBXProject "AurumWallet" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				1A000000000000000000000B /* Debug */,
@@ -240,7 +240,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		1A000000000000000000000A /* Build configuration list for PBXNativeTarget "PrivateWallet" */ = {
+		1A000000000000000000000A /* Build configuration list for PBXNativeTarget "AurumWallet" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				1A000000000000000000000D /* Debug */,
