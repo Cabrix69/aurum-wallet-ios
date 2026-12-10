@@ -1,0 +1,92 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          set -euo pipefail
+          NEWEST=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -z "$NEWEST" ]; then
+            NEWEST=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1 || true)
+          fi
+          test -n "$NEWEST"
+          sudo xcode-select -s "$NEWEST"
+          xcodebuild -version
+
+      - name: Build AurumWallet
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project AurumWallet.xcodeproj \
+            -scheme AurumWallet \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Validate bundle metadata
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/AurumWallet.app"
+          test -d "$APP"
+          ID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")
+          VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist")
+          BUILD=$(plutil -extract CFBundleVersion raw "$APP/Info.plist")
+          MINOS=$(plutil -extract MinimumOSVersion raw "$APP/Info.plist")
+          MOTION=$(plutil -extract NSMotionUsageDescription raw "$APP/Info.plist")
+          EXE=$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")
+          test "$ID" = "com.aurum.wallet"
+          test "$VERSION" = "1.0"
+          test -n "$MOTION"
+          test -n "$EXE"
+          test -f "$APP/$EXE"
+          echo "Bundle ID: $ID - versione: $VERSION ($BUILD) - iOS minimo: $MINOS"
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/AurumWallet.app"
+          test -d "$APP"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          ( cd build && zip -qry ../AurumWallet.ipa Payload )
+          SIZE=$(stat -f%z AurumWallet.ipa)
+          test "$SIZE" -lt 1000000000
+          shasum -a 256 AurumWallet.ipa
+          echo "IPA: $SIZE byte"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AurumWallet-ipa
+          path: AurumWallet.ipa
+          if-no-files-found: error
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="ipa-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" AurumWallet.ipa \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "AURUM Wallet $TAG" \
+            --notes "IPA non firmata generata da GitHub Actions (commit $GITHUB_SHA)."
+          echo "Scaricabile da: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/AurumWallet.ipa"
