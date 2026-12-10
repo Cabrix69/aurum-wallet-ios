@@ -292,15 +292,36 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         }
     }
 
+    private var isConsumingShortcut = false
+    private var shortcutRetryCount = 0
+
     func consumeShortcutAmount() {
+        guard !isConsumingShortcut else { return }
         guard let amount = UserDefaults.standard.string(forKey: "shortcutAmount") else { return }
-        UserDefaults.standard.removeObject(forKey: "shortcutAmount")
+        isConsumingShortcut = true
         let cardId = UserDefaults.standard.string(forKey: "shortcutCard")
-        UserDefaults.standard.removeObject(forKey: "shortcutCard")
         let escaped = amount.replacingOccurrences(of: "'", with: "\\'")
         let escapedCard = (cardId ?? "").replacingOccurrences(of: "'", with: "\\'")
-        let js = "if (typeof shortcutPay === 'function') shortcutPay('\(escaped)', '\(escapedCard)');"
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        let js = "(function(){ if (typeof shortcutPay === 'function') { shortcutPay('\(escaped)', '\(escapedCard)'); return true; } return false; })()"
+        webView.evaluateJavaScript(js) { [weak self] result, _ in
+            guard let self = self else { return }
+            defer { self.isConsumingShortcut = false }
+            if let ok = result as? Bool, ok {
+                UserDefaults.standard.removeObject(forKey: "shortcutAmount")
+                UserDefaults.standard.removeObject(forKey: "shortcutCard")
+                self.shortcutRetryCount = 0
+            } else {
+                // Riprova se la pagina non era ancora pronta.
+                if self.shortcutRetryCount < 5 {
+                    self.shortcutRetryCount += 1
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                        self?.consumeShortcutAmount()
+                    }
+                } else {
+                    self.shortcutRetryCount = 0
+                }
+            }
+        }
     }
 
     private func scheduleRetry() {
@@ -329,7 +350,14 @@ struct PayShortcutIntent: AppIntent {
         await MainActor.run {
             if !amount.isEmpty { UserDefaults.standard.set(amount, forKey: "shortcutAmount") }
             UserDefaults.standard.set(card.id, forKey: "shortcutCard")
-            WebViewController.current?.consumeShortcutAmount()
+            // Consuma subito solo se la pagina è già caricata; altrimenti
+            // didFinish() penserà a consumare quando la pagina è pronta.
+            if let vc = WebViewController.current {
+                let wv = vc.webView
+                if wv.url != nil && !wv.isLoading {
+                    vc.consumeShortcutAmount()
+                }
+            }
         }
         return .result()
     }
