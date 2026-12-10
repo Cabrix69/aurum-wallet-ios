@@ -29,6 +29,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         ucc.add(self, name: "backup")
         ucc.add(self, name: "notify")
         ucc.add(self, name: "requestNotifyPermission")
+        ucc.add(self, name: "cards")
 
         // Ponte JS: invia un dump di localStorage a Swift in modo periodico.
         let script = WKUserScript(source: """
@@ -155,6 +156,15 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
                 body = str
             }
             scheduleLocalNotification(title: title, body: body)
+            return
+        }
+        if message.name == "cards" {
+            if let body = message.body as? String {
+                UserDefaults.standard.set(body, forKey: "walletCards")
+            } else if let dict = message.body as? [String: Any],
+                      let data = try? JSONSerialization.data(withJSONObject: dict) {
+                UserDefaults.standard.set(String(data: data, encoding: .utf8), forKey: "walletCards")
+            }
             return
         }
         if message.name == "requestNotifyPermission" {
@@ -285,8 +295,11 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     func consumeShortcutAmount() {
         guard let amount = UserDefaults.standard.string(forKey: "shortcutAmount") else { return }
         UserDefaults.standard.removeObject(forKey: "shortcutAmount")
+        let cardId = UserDefaults.standard.string(forKey: "shortcutCard")
+        UserDefaults.standard.removeObject(forKey: "shortcutCard")
         let escaped = amount.replacingOccurrences(of: "'", with: "\\'")
-        let js = "if (typeof shortcutPay === 'function') shortcutPay('\(escaped)');"
+        let escapedCard = (cardId ?? "").replacingOccurrences(of: "'", with: "\\'")
+        let js = "if (typeof shortcutPay === 'function') shortcutPay('\(escaped)', '\(escapedCard)');"
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
@@ -309,12 +322,55 @@ struct PayShortcutIntent: AppIntent {
     @Parameter(title: "Importo", default: "")
     var amount: String
 
+    @Parameter(title: "Carta")
+    var card: PaymentCardEntity?
+
     func perform() async throws -> some IntentResult {
         await MainActor.run {
             if !amount.isEmpty { UserDefaults.standard.set(amount, forKey: "shortcutAmount") }
+            if let card {
+                UserDefaults.standard.set(card.id, forKey: "shortcutCard")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "shortcutCard")
+            }
             WebViewController.current?.consumeShortcutAmount()
         }
         return .result()
+    }
+}
+
+struct PaymentCardEntity: AppEntity {
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Carta")
+    static var defaultQuery = PaymentCardQuery()
+    var id: String
+    var title: String
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(title)")
+    }
+}
+
+struct PaymentCardQuery: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [PaymentCardEntity] {
+        let cards = loadPaymentCards()
+        return identifiers.compactMap { id in cards.first { $0.id == id } }
+    }
+    func suggestedEntities() async throws -> [PaymentCardEntity] {
+        var cards = loadPaymentCards()
+        cards.insert(PaymentCardEntity(id: "__every__", title: "Ogni volta"), at: 0)
+        return cards
+    }
+    func entities(matching string: String) async throws -> [PaymentCardEntity] {
+        loadPaymentCards().filter { $0.title.localizedCaseInsensitiveContains(string) }
+    }
+}
+
+private func loadPaymentCards() -> [PaymentCardEntity] {
+    guard let data = UserDefaults.standard.string(forKey: "walletCards"),
+          let jsonData = data.data(using: .utf8),
+          let json = try? JSONSerialization.jsonObject(with: jsonData) as? [[String: Any]] else { return [] }
+    return json.compactMap { dict in
+        guard let id = dict["id"] as? String, let title = dict["title"] as? String else { return nil }
+        return PaymentCardEntity(id: id, title: title)
     }
 }
 
