@@ -109,6 +109,12 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         scheduleRetry()
     }
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // Attiva il giroscopio come su ABT Wallet: appena la pagina è pronta,
+        // primiamo il sensore senza attendere un gesto dell'utente.
+        webView.evaluateJavaScript("if (typeof primeTilt === 'function') primeTilt();", completionHandler: nil)
+    }
+
     private func scheduleRetry() {
         retryWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
