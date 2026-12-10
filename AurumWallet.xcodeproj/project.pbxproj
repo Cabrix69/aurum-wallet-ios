@@ -175,7 +175,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "PRIVATE";
+				INFOPLIST_KEY_CFBundleDisplayName = "Private Wallet";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				INFOPLIST_KEY_NSMotionUsageDescription = "Private Wallet usa il giroscopio per pagare con un gesto.";
@@ -205,7 +205,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "PRIVATE";
+				INFOPLIST_KEY_CFBundleDisplayName = "Private Wallet";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				INFOPLIST_KEY_NSMotionUsageDescription = "Private Wallet usa il giroscopio per pagare con un gesto.";
