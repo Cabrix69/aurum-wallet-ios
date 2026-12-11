@@ -271,6 +271,8 @@ let mode = "pass";
 let editId = null;
 let editIsBase = false;
 let pendingImage = null;
+let cardArtBusy = 0;
+let composerSession = 0;
 
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1387,6 +1389,9 @@ function resetComposerUI() {
   document.getElementById("p_imgDel").hidden = true;
   document.getElementById("k_imgDel").hidden = true;
   pendingImage = null;
+  cardArtBusy = 0;
+  submitBtn.disabled = false;
+  composerSession++;
   form.reset();
   setMode("pass");
 }
@@ -1880,6 +1885,46 @@ function cardArtImageUrl(id) {
   return `/api/cardart-image?id=${encodeURIComponent(id)}`;
 }
 
+function cardArtImageLoads(url) {
+  return new Promise(resolve => {
+    const img = new Image();
+    let timer = 0;
+    const finish = ok => {
+      clearTimeout(timer);
+      img.onload = img.onerror = null;
+      resolve(ok);
+    };
+    img.onload = () => finish(true);
+    img.onerror = () => finish(false);
+    timer = setTimeout(() => finish(false), 10000);
+    img.src = url;
+  });
+}
+
+async function cardArtAppliedImage(id) {
+  const direct = cardArtDownloadUrl(id);
+  if (await cardArtImageLoads(direct)) return direct;
+  const proxied = cardArtImageUrl(id);
+  if (!(await cardArtImageLoads(proxied))) throw new Error("cardart non raggiungibile");
+  try { return await readCardImageFromUrl(proxied, 1400); }
+  catch (e) { return proxied; }
+}
+
+function cardArtUnavailable() {
+  showError("Immagine CardArt non disponibile. Controlla il link e la connessione.");
+}
+
+function cardArtBusyStart() {
+  cardArtBusy++;
+  submitBtn.disabled = true;
+}
+
+function cardArtBusyEnd(session) {
+  if (session !== composerSession) return;
+  cardArtBusy = Math.max(0, cardArtBusy - 1);
+  if (!cardArtBusy) submitBtn.disabled = false;
+}
+
 async function readCardImageFromUrl(url, max) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -1979,16 +2024,25 @@ async function renderCardArtResults(resultsId, imgDelId, query, append) {
   box.querySelectorAll("[data-cardart]").forEach(btn => {
     btn.addEventListener("click", async () => {
       const id = btn.dataset.cardart;
+      const session = composerSession;
+      cardArtBusyStart();
       btn.classList.add("loading");
       try {
-        pendingImage = await readCardImageFromUrl(cardArtImageUrl(id), 1400);
+        const image = await cardArtAppliedImage(id);
+        if (session !== composerSession) return;
+        pendingImage = image;
+        const del = document.getElementById(imgDelId);
+        if (del) del.hidden = false;
+        clearError();
+        toast("Immagine pronta: salva per applicarla");
+        box.hidden = true;
+        cardArtState[resultsId] = null;
       } catch (e) {
-        pendingImage = cardArtImageUrl(id);
+        if (session === composerSession) cardArtUnavailable();
+      } finally {
+        btn.classList.remove("loading");
+        cardArtBusyEnd(session);
       }
-      const del = document.getElementById(imgDelId);
-      if (del) del.hidden = false;
-      toast("Immagine applicata");
-      box.hidden = true;
     });
   });
   const moreBtn = box.querySelector("[data-cardart-more]");
@@ -2000,18 +2054,25 @@ async function applyCardArtInput(inputId, resultsId, imgDelId) {
   const q = input ? input.value : "";
   const id = cardArtIdFromInput(q);
   if (id) {
-    const del = document.getElementById(imgDelId);
+    const session = composerSession;
+    cardArtBusyStart();
     try {
-      pendingImage = await readCardImageFromUrl(cardArtImageUrl(id), 1400);
+      const image = await cardArtAppliedImage(id);
+      if (session !== composerSession) return;
+      pendingImage = image;
+      const del = document.getElementById(imgDelId);
+      if (del) del.hidden = false;
+      clearError();
+      toast("Immagine pronta: salva per applicarla");
+      if (input) input.value = "";
+      const box = document.getElementById(resultsId);
+      if (box) { box.hidden = true; box.innerHTML = ""; }
+      cardArtState[resultsId] = null;
     } catch (e) {
-      pendingImage = cardArtImageUrl(id);
+      if (session === composerSession) cardArtUnavailable();
+    } finally {
+      cardArtBusyEnd(session);
     }
-    if (del) del.hidden = false;
-    toast("Immagine applicata");
-    if (input) input.value = "";
-    const box = document.getElementById(resultsId);
-    if (box) { box.hidden = true; box.innerHTML = ""; }
-    cardArtState[resultsId] = null;
     return;
   }
   cardArtState[resultsId] = null;
@@ -2033,12 +2094,24 @@ async function applyCardArtInput(inputId, resultsId, imgDelId) {
         const box = document.getElementById(resultsId);
         if (box) { box.hidden = true; box.innerHTML = ""; }
         (async () => {
-          try { pendingImage = await readCardImageFromUrl(cardArtImageUrl(id), 1400); }
-          catch (e) { pendingImage = cardArtImageUrl(id); }
-          const del = document.getElementById(imgDelId);
-          if (del) del.hidden = false;
-          toast("Immagine applicata");
-          input.value = "";
+          const session = composerSession;
+          cardArtBusyStart();
+          try {
+            const image = await cardArtAppliedImage(id);
+            if (session !== composerSession) return;
+            pendingImage = image;
+            const del = document.getElementById(imgDelId);
+            if (del) del.hidden = false;
+            clearError();
+            toast("Immagine pronta: salva per applicarla");
+            if (cardArtIdFromInput(input.value) === id) input.value = "";
+            if (box) { box.hidden = true; box.innerHTML = ""; }
+            cardArtState[resultsId] = null;
+          } catch (e) {
+            if (session === composerSession) cardArtUnavailable();
+          } finally {
+            cardArtBusyEnd(session);
+          }
         })();
         return;
       }
@@ -2070,6 +2143,10 @@ document.getElementById("k_imgDel").addEventListener("click", () => {
 form.addEventListener("submit", async e => {
   e.preventDefault();
   clearError();
+  if (cardArtBusy) {
+    showError("Attendi il caricamento dell'immagine CardArt.");
+    return;
+  }
 
   if (mode === "pass") {
     const title = val("t_title").trim();
