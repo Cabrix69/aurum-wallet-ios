@@ -838,22 +838,23 @@ function readCardImage(file, max) {
 const IMG_KEY = "private.cardimg.v1";
 let cardImages = {};
 try { cardImages = JSON.parse(localStorage.getItem(IMG_KEY) || "{}") || {}; } catch (e) { cardImages = {}; }
-BASE.forEach(p => { if (cardImages[p.id]) p.image = cardImages[p.id]; });
-
-/* Una sola copia dell'immagine per carta, sempre nel deposito immagini.
-   Le copie rimaste nel file delle modifiche vengono spostate qui. */
-let baseImgMoved = false;
+/* L'immagine può stare in due posti: il deposito immagini e il file delle modifiche.
+   Se ne manca una, la copiamo dall'altra, così non si perde. */
 BASE.forEach(p => {
   const ov = baseOverrides[p.id];
-  if (!ov || typeof ov !== "object" || !("image" in ov)) return;
-  if (ov.image && !cardImages[p.id]) { cardImages[p.id] = ov.image; p.image = ov.image; }
-  delete ov.image;
-  baseImgMoved = true;
+  const hasOv = !!(ov && typeof ov === "object" && ov.image);
+  const hasCi = !!cardImages[p.id];
+  if (hasOv && !hasCi) { cardImages[p.id] = ov.image; }
+  if (hasCi && !hasOv) { if (!ov) baseOverrides[p.id] = {}; baseOverrides[p.id].image = cardImages[p.id]; }
 });
-if (baseImgMoved) {
-  try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); } catch (e) {}
-  saveBaseOverrides();
-}
+/* il file delle modifiche ha la precedenza, se presente */
+BASE.forEach(p => {
+  const ov = baseOverrides[p.id];
+  if (ov && typeof ov === "object" && ov.image) p.image = ov.image;
+  else if (cardImages[p.id]) p.image = cardImages[p.id];
+});
+try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); } catch (e) {}
+saveBaseOverrides();
 
 function saveCardImages() {
   try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); } catch (e) {
@@ -862,12 +863,12 @@ function saveCardImages() {
   try { if (typeof window.__pwDump === "function") window.__pwDump(); } catch (e) {}
 }
 
-/* immagine di una carta base: una copia sola, così sopravvive alla riapertura */
+/* immagine di una carta base: la salviamo in entrambi i posti, così non si perde */
 function storeBaseImage(id, image) {
-  if (image) cardImages[id] = image; else delete cardImages[id];
+  if (image) { cardImages[id] = image; if (!baseOverrides[id]) baseOverrides[id] = {}; baseOverrides[id].image = image; }
+  else { delete cardImages[id]; if (baseOverrides[id]) delete baseOverrides[id].image; }
   saveCardImages();
-  const ov = baseOverrides[id];
-  if (ov && typeof ov === "object" && "image" in ov) { delete ov.image; saveBaseOverrides(); }
+  saveBaseOverrides();
   /* manda subito il dump al file di backup nativo, così non si perde */
   try { if (typeof window.__pwDump === "function") window.__pwDump(); } catch (e) {}
 }

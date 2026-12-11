@@ -1,5 +1,5 @@
 /* PRIVATE WALLET — funziona anche senza rete dopo la prima apertura */
-const CACHE = "private-v2-2026-12-11k";
+const CACHE = "private-v2-2026-12-11l";
 const SHELL = [
   "./verify.html",
   "./index.html",
