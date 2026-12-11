@@ -1188,12 +1188,7 @@ function render(filter) {
 }
 
 function detailMarkup(p) {
-  if (isKey(p)) {
-    return `
-    ${cardMarkup(p, true)}
-    ${p.custom ? `<button class="danger" type="button" data-del="${esc(p.id)}">Elimina tessera</button>` : ""}`;
-  }
-  const qr = qrFor(p);
+  const qr = p.key ? null : qrFor(p);
   const rows = (p.rows || []).map(([k, v, cls]) =>
     `<div class="row"><dt>${esc(k)}</dt><dd${cls ? ` class="${esc(cls)}-sm"` : ""}>${esc(v)}</dd></div>`
   ).join("");
@@ -1348,8 +1343,8 @@ function renderCard(p, srcEl) {
     });
   }
 
-  sheetTag.hidden = isKey(p);
-  sheetTag.textContent = isKey(p) ? "" : (p.tag || "Tessera");
+  sheetTag.hidden = false;
+  sheetTag.textContent = p.tag || "Tessera";
   if (from) { sheet.classList.add("hero"); void sheet.offsetWidth; }
   else sheet.classList.remove("hero");
   sheet.classList.add("open");
