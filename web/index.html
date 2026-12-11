@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#060607">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PRIVATE">
+<title>PRIVATE WALLET — Portafoglio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="composer.css">
+</head>
+<body>
+<div class="rotate" id="rotate" aria-hidden="true">
+  <div>
+    <span class="mono" aria-hidden="true">A</span>
+    <h2>RUOTA IL TELEFONO</h2>
+    <p>Il portafoglio si usa solo in verticale.</p>
+  </div>
+</div>
+
+<div class="app">
+  <header class="top">
+    <div class="brand" id="brand" role="button" tabindex="0" aria-label="Impostazioni">
+      <span class="mono" aria-hidden="true">A</span>
+      <span class="brand-text">
+        <strong>PRIVATE WALLET</strong>
+        <em>Portafoglio privato</em>
+      </span>
+    </div>
+    <div class="top-actions">
+      <div class="section-menu" id="sectionMenu">
+        <button class="section-btn" id="sectionBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="sectionPop">
+          <span id="sectionLabel">Tutte</span>
+          <svg class="section-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="section-pop" id="sectionPop" role="listbox" aria-label="Sezioni delle carte" aria-hidden="true">
+          <button class="sec-opt on" type="button" data-filter="all" role="option" aria-selected="true">Tutte</button>
+          <button class="sec-opt" type="button" data-filter="pass" role="option" aria-selected="false">Pass</button>
+          <button class="sec-opt" type="button" data-filter="card" role="option" aria-selected="false">Carte</button>
+          <button class="sec-opt" type="button" data-filter="prepaid" role="option" aria-selected="false">Prepagate</button>
+          <button class="sec-opt" type="button" data-filter="key" role="option" aria-selected="false">Chiavi</button>
+        </div>
+      </div>
+      <button class="add" id="add" type="button" aria-label="Crea tessera">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 6v12M6 12h12"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <label class="search" for="q">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <input id="q" type="search" placeholder="Cerca tessere, dati, seriali" autocomplete="off" spellcheck="false">
+    </label>
+
+    <div class="cards-scroll" id="cardsScroll">
+      <section class="list" id="list" aria-label="Tessere"></section>
+      <p class="empty" id="empty" hidden>Nessuna tessera corrisponde alla ricerca.</p>
+    </div>
+
+  </main>
+</div>
+
+<div class="sheet" id="sheet" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Dettaglio tessera">
+  <div class="sheet-inner">
+    <div class="sheet-top">
+      <button class="back" id="back" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        Portafoglio
+      </button>
+      <span class="count" id="sheetTag"></span>
+    </div>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
+<div class="sheet" id="composer" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Crea tessera">
+  <div class="sheet-inner">
+    <div class="sheet-top">
+      <button class="back" id="composerBack" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        Annulla
+      </button>
+      <span class="count" id="composerTag">Nuova</span>
+    </div>
+
+    <h2 class="composer-title" id="composerTitle">Crea tessera</h2>
+
+    <div class="tabs" role="tablist" id="modes">
+      <button class="tab on" type="button" data-mode="pass" role="tab" aria-selected="true">Pass</button>
+      <button class="tab" type="button" data-mode="card" role="tab" aria-selected="false">Carta</button>
+      <button class="tab" type="button" data-mode="prepaid" role="tab" aria-selected="false">Prepagata</button>
+      <button class="tab" type="button" data-mode="key" role="tab" aria-selected="false">Chiave</button>
+    </div>
+
+    <form id="form" novalidate autocomplete="off">
+      <div data-form="pass">
+        <label class="field"><span>Titolo</span><input id="t_title" placeholder="IMMUNITAS"></label>
+        <div class="grid">
+          <label class="field"><span>Riga</span><input id="t_line" placeholder="Circolo privato"></label>
+          <label class="field"><span>Organizzazione</span><input id="t_org" placeholder="Private House"></label>
+        </div>
+        <div class="grid">
+          <label class="field"><span>Intestatario</span><input id="t_holder" placeholder="Luca Cabrelle"></label>
+          <label class="field"><span>Seriale</span><input id="t_serial" placeholder="N. 0001 / 0100"></label>
+        </div>
+        <label class="field"><span>Meta in basso a destra</span><input id="t_meta" placeholder="Socio onorario"></label>
+        <label class="field"><span>Contenuto del QR</span><input id="t_qr" placeholder="PRIVATEHOUSE:PASS:0001"></label>
+
+        <span class="field-label">Colore</span>
+        <div class="swatches" id="themes">
+          <label class="sw" data-t="gold"><input type="radio" name="theme" value="gold" checked><span></span></label>
+          <label class="sw" data-t="crimson"><input type="radio" name="theme" value="crimson"><span></span></label>
+          <label class="sw" data-t="platinum"><input type="radio" name="theme" value="platinum"><span></span></label>
+          <label class="sw" data-t="ivory"><input type="radio" name="theme" value="ivory"><span></span></label>
+        </div>
+
+        <label class="field"><span>Immagine di sfondo (opzionale)</span><input id="t_img" type="file" accept="image/*"></label>
+        <label class="field"><span>Condizioni, una per riga</span><textarea id="t_notes" placeholder="Tessera personale e non trasferibile."></textarea></label>
+      </div>
+
+      <div data-form="card" hidden>
+        <div class="grid">
+          <label class="field"><span>Circuito</span><input id="c_net" placeholder="Visa"></label>
+          <label class="field"><span>Emittente</span><input id="c_org" placeholder="Banca"></label>
+        </div>
+        <label class="field"><span>Numero completo</span><input id="c_pan" inputmode="numeric" autocomplete="off" placeholder="0000 0000 0000 0000"></label>
+        <div class="grid">
+          <label class="field"><span>Scadenza</span><input id="c_exp" placeholder="09/29"></label>
+          <label class="field"><span>CVV</span><input id="c_cvv" inputmode="numeric" autocomplete="off" placeholder="000"></label>
+        </div>
+        <label class="field"><span>Intestatario</span><input id="c_holder" placeholder="Luca Cabrelle"></label>
+        <label class="field"><span>Saldo iniziale (€)</span><input id="c_bal" inputmode="decimal" placeholder="0,00"></label>
+
+
+        <label class="field"><span>Immagine della carta</span><input id="c_img" type="file" accept="image/*"></label>
+        <div class="cardart-search">
+          <input id="c_cardartQ" type="text" placeholder="Cerca design o incolla link CardArt" autocomplete="off">
+        </div>
+        <div class="cardart-results" id="c_cardartR" hidden></div>
+        <p class="hint cardart-more"><a href="https://cardart.cc/explore" target="_blank" rel="noopener noreferrer">Apri CardArt per cercare</a></p>
+        <button type="button" class="danger" id="c_imgDel" hidden>Rimuovi immagine</button>
+      </div>
+
+      <div data-form="prepaid" hidden>
+        <div class="grid">
+          <label class="field"><span>Emittente</span><input id="p_org" placeholder="Banca"></label>
+          <label class="field"><span>Circuito</span><input id="p_net" placeholder="Visa"></label>
+        </div>
+        <label class="field"><span>Intestatario</span><input id="p_holder" placeholder="Luca Cabrelle"></label>
+        <label class="field"><span>Saldo iniziale (€)</span><input id="p_bal" inputmode="decimal" placeholder="0,00"></label>
+
+        <label class="field"><span>Immagine della carta</span><input id="p_img" type="file" accept="image/*"></label>
+        <div class="cardart-search">
+          <input id="p_cardartQ" type="text" placeholder="Cerca design o incolla link CardArt" autocomplete="off">
+        </div>
+        <div class="cardart-results" id="p_cardartR" hidden></div>
+        <p class="hint cardart-more"><a href="https://cardart.cc/explore" target="_blank" rel="noopener noreferrer">Apri CardArt per cercare</a></p>
+        <button type="button" class="danger" id="p_imgDel" hidden>Rimuovi immagine</button>
+      </div>
+
+      <div data-form="key" hidden>
+        <label class="field"><span>Nome della chiave</span><input id="k_title" placeholder="Hotel Bellevue · Camera 204"></label>
+        <label class="field"><span>Intestatario</span><input id="k_holder" placeholder="Luca Cabrelle"></label>
+        <label class="field"><span>Foto o immagine CardArt</span><input id="k_img" type="file" accept="image/*"></label>
+        <div class="cardart-search">
+          <input id="k_cardartQ" type="text" placeholder="Cerca design o incolla link CardArt" autocomplete="off">
+        </div>
+        <div class="cardart-results" id="k_cardartR" hidden></div>
+        <p class="hint cardart-more"><a href="https://cardart.cc/explore" target="_blank" rel="noopener noreferrer">Apri CardArt per cercare</a></p>
+        <button type="button" class="danger" id="k_imgDel" hidden>Rimuovi immagine</button>
+      </div>
+
+      <button class="primary" type="submit" id="composerSubmit">Aggiungi al portafoglio</button>
+    </form>
+  </div>
+</div>
+
+<div class="pay-overlay" id="pay" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Carta contactless">
+  <div class="pay-hero">
+    <div class="pay-hero-card wpass" id="payCard">
+      <span class="pay-card-label" id="payCardLabel"></span>
+    </div>
+  </div>
+
+  <p class="pay-err" id="payErr" hidden></p>
+
+  <button class="pay-nfc" id="payNfc" type="button" aria-label="Tocca il cerchio per pagare">
+    <span class="pay-ring" aria-hidden="true">
+      <svg viewBox="0 0 96 96" width="58" height="58">
+        <defs>
+          <clipPath id="nfcClip"><circle cx="48" cy="48" r="41.2"/></clipPath>
+          <clipPath id="nfcPhoneClip"><rect x="26.5" y="30" width="43" height="68.5" rx="7"/></clipPath>
+          <linearGradient id="nfcPhoneFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#0A4486"/>
+            <stop offset=".6" stop-color="#05407C"/>
+            <stop offset="1" stop-color="#00294F"/>
+          </linearGradient>
+          <linearGradient id="nfcSheen" x1="0" y1="0" x2=".55" y2="1">
+            <stop offset="0" stop-color="#6FA8E8" stop-opacity="0"/>
+            <stop offset=".5" stop-color="#6FA8E8" stop-opacity="0"/>
+            <stop offset="1" stop-color="#6FA8E8" stop-opacity=".38"/>
+          </linearGradient>
+        </defs>
+        <g clip-path="url(#nfcClip)">
+          <g class="nfc-phone">
+            <rect x="26.5" y="30" width="43" height="68.5" rx="7" fill="url(#nfcPhoneFill)" stroke="#0091FF" stroke-width="2.4"/>
+            <g clip-path="url(#nfcPhoneClip)">
+              <rect class="nfc-sheen" x="26.5" y="30" width="43" height="68.5" fill="url(#nfcSheen)"/>
+            </g>
+            <rect x="43" y="35.3" width="10" height="2.2" rx="1.1" fill="#2E8FF2"/>
+          </g>
+        </g>
+        <g class="nfc-keymark" aria-hidden="true">
+          <circle cx="35" cy="48" r="3" fill="#6FA8E8"/>
+          <path d="M41 42a8.5 8.5 0 0 1 0 12" fill="none" stroke="#6FA8E8" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M46.5 36.5a16 16 0 0 1 0 23" fill="none" stroke="#6FA8E8" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M52 31a24 24 0 0 1 0 34" fill="none" stroke="#6FA8E8" stroke-width="3.2" stroke-linecap="round"/>
+          <text x="49" y="80" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif" font-size="9" font-weight="600" letter-spacing="1.8" fill="#6FA8E8">NFC</text>
+        </g>
+        <circle class="nfc-ring" cx="48" cy="48" r="44.6" fill="none" stroke="#0091FF" stroke-width="6.8"/>
+        <circle class="nfc-spin" cx="48" cy="48" r="44.6" fill="none" stroke="#0091FF" stroke-width="6.8" stroke-linecap="round" stroke-dasharray="70 213"/>
+        <path class="nfc-check" d="M31 49l11 11 23-24" fill="none" stroke="#0091FF" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </span>
+  </button>
+  <p class="pay-hint" id="payHint">Avvicina il dispositivo al lettore</p>
+
+  <div class="pay-done" id="payDone" hidden aria-live="polite">
+    <p class="pay-done-label">Fatto</p>
+    <p class="pay-done-id" id="payDoneId" hidden></p>
+  </div>
+</div>
+
+<div class="sheet" id="move" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Gestione fondi">
+  <div class="sheet-inner">
+    <div class="sheet-top">
+      <button class="back" id="moveBack" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        Annulla
+      </button>
+      <span class="count" id="moveTag">Saldo</span>
+    </div>
+    <h2 class="composer-title" id="moveTitle">Aggiungi fondi</h2>
+    <p class="move-sub" id="moveSub"></p>
+    <form id="moveForm" novalidate autocomplete="off">
+      <label class="field" id="m_cardField" hidden><span>Carta</span><select id="m_card"></select></label>
+      <label class="field"><span>Importo</span><input id="m_amount" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+      <label class="field" id="m_toField" hidden><span>Destinazione</span><select id="m_to"></select></label>
+      <div id="m_ext" hidden>
+        <label class="field"><span>Nome destinatario</span><input id="m_name" placeholder="Mario Rossi" autocomplete="off"></label>
+        <label class="field"><span>IBAN o conto</span><input id="m_iban" placeholder="IT60 X054 2811 1010 0000 0123 456" autocomplete="off"></label>
+      </div>
+      <label class="field" id="m_catField"><span>Categoria</span><select id="m_cat"></select></label>
+      <label class="field"><span>Descrizione (opzionale)</span><input id="m_note" placeholder="Somma aggiunta"></label>
+      <p class="field-error" id="m_err" hidden></p>
+      <button class="primary" id="m_submit" type="submit">Aggiungi fondi</button>
+      <p class="hint" id="m_hint"></p>
+    </form>
+  </div>
+</div>
+
+<div class="sheet" id="settings" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Impostazioni">
+  <div class="sheet-inner">
+    <div class="sheet-top">
+      <button class="back" id="settingsBack" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        Portafoglio
+      </button>
+      <span class="count">Impostazioni</span>
+    </div>
+    <h2 class="composer-title">Impostazioni</h2>
+
+    <section class="set-block">
+      <h3>Intestatario</h3>
+      <label class="field"><span>Nome mostrato</span><input id="s_name" placeholder="Luca Cabrelle" autocomplete="off"></label>
+      <button class="primary" id="s_nameBtn" type="button">Salva nome</button>
+      <p class="field-error" id="s_nameMsg" hidden></p>
+    </section>
+
+    <section class="set-block">
+      <h3>Avvisi di saldo</h3>
+      <p class="hint">Un avviso quando una carta scende sotto la soglia. Funziona con l'app aperta. Su iPhone serve l'app aggiunta alla Home e iOS 16.4 o successivo.</p>
+      <label class="field"><span>Soglia (€)</span><input id="s_thr" inputmode="decimal" placeholder="50,00" autocomplete="off"></label>
+      <button class="primary" id="s_notifyBtn" type="button">Attiva avvisi</button>
+      <p class="hint" id="s_notifyState"></p>
+    </section>
+
+    <section class="set-block">
+      <h3>Carte</h3>
+      <p class="hint">Scegli una carta e poi modifica o elimina.</p>
+      <label class="field"><span>Carta</span><select id="s_card"></select></label>
+      <button class="primary" id="s_cardEdit" type="button">Modifica carta</button>
+      <button class="danger" id="s_cardDel" type="button">Elimina carta</button>
+      <p class="field-error" id="s_cardMsg" hidden></p>
+    </section>
+
+    <section class="set-block">
+      <h3>Backup</h3>
+      <p class="hint">Carte, saldi, movimenti e impostazioni in un file sul telefono. Serve se cambi telefono o cancelli i dati del browser.</p>
+      <button class="primary" id="s_export" type="button">Esporta backup</button>
+      <label class="field"><span>Importa backup</span><input id="s_import" type="file" accept="application/json,.json"></label>
+      <p class="field-error" id="s_bkMsg" hidden></p>
+    </section>
+
+    <section class="set-block">
+      <h3>Dati</h3>
+      <p class="hint">Carta, saldi e movimenti restano su questo dispositivo. Con l'app installata sulla Home funziona anche senza rete.</p>
+      <button class="danger" id="s_wipe" type="button">Cancella tutti i dati</button>
+    </section>
+  </div>
+</div>
+
+<div class="sheet" id="manage" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Gestione carta">
+  <div class="sheet-inner">
+    <div class="sheet-top">
+      <button class="back" id="manageBack" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        Carta
+      </button>
+      <span class="count" id="manageTag">Gestione</span>
+    </div>
+    <h2 class="composer-title" id="manageTitle">Gestione</h2>
+    <div class="tabs" id="manageTabs" role="tablist">
+      <button class="tab on" type="button" data-mtab="rec" role="tab">Ricorrenze</button>
+      <button class="tab" type="button" data-mtab="budget" role="tab">Budget</button>
+      <button class="tab" type="button" data-mtab="charts" role="tab">Grafici</button>
+      <button class="tab" type="button" data-mtab="book" role="tab">Rubrica</button>
+    </div>
+    <div id="manageBody"></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<input type="file" id="txFile" accept="image/*" hidden>
+<input type="file" id="cardImg" accept="image/*" hidden>
+
+<script src="vendor/qrcode.js"></script>
+<script src="app.js"></script>
+<script type="module" src="vendor/liquid-glass.js"></script>
+</body>
+</html>

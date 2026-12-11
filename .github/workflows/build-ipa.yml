@@ -26,6 +26,46 @@ jobs:
           sudo xcode-select -s "$NEWEST"
           xcodebuild -version
 
+      - name: Validate local web server
+        run: |
+          set -euo pipefail
+          trap 'cat /tmp/pwserver/log 2>/dev/null || true' ERR
+          rm -rf /tmp/pwserver
+          mkdir -p /tmp/pwserver
+          cp AurumWallet/LocalWebServer.swift /tmp/pwserver/
+          cat > /tmp/pwserver/main.swift <<'SWIFT'
+          import Foundation
+
+          let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+              .appendingPathComponent("web")
+          let server = LocalWebServer(rootURL: root)
+          server.start(onReady: { port in
+              print("READY \(port)")
+              fflush(stdout)
+          }, onError: { message in
+              print("ERR \(message)")
+              fflush(stdout)
+              exit(1)
+          })
+          RunLoop.main.run(until: Date().addingTimeInterval(30))
+          SWIFT
+          swiftc -O -o /tmp/pwserver/server /tmp/pwserver/LocalWebServer.swift /tmp/pwserver/main.swift
+          /tmp/pwserver/server > /tmp/pwserver/log 2>&1 &
+          PID=$!
+          for _ in $(seq 1 40); do
+            if grep -q READY /tmp/pwserver/log; then break; fi
+            sleep 0.25
+          done
+          grep -q READY /tmp/pwserver/log
+          curl -fsS http://127.0.0.1:47821/index.html | grep -q "PRIVATE WALLET"
+          curl -fsSI http://127.0.0.1:47821/index.html | grep -qi "Content-Type: text/html"
+          curl -fsS http://127.0.0.1:47821/app.js | grep -q 'location.hostname !== "127.0.0.1"'
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:47821/non-esiste)
+          test "$CODE" = "404"
+          kill "$PID" || true
+          wait "$PID" 2>/dev/null || true
+          echo "Server locale: OK"
+
       - name: Build AurumWallet
         run: |
           set -o pipefail
@@ -50,13 +90,19 @@ jobs:
           BUILD=$(plutil -extract CFBundleVersion raw "$APP/Info.plist")
           MINOS=$(plutil -extract MinimumOSVersion raw "$APP/Info.plist")
           MOTION=$(plutil -extract NSMotionUsageDescription raw "$APP/Info.plist")
+          ATS=$(plutil -extract NSAppTransportSecurity.NSAllowsLocalNetworking raw "$APP/Info.plist")
           EXE=$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")
           test "$ID" = "com.private.wallet"
-          test "$VERSION" = "1.0"
+          test "$VERSION" = "1.1"
+          test "$ATS" = "true"
           test -n "$MOTION"
           test -n "$EXE"
           test -f "$APP/$EXE"
-          echo "Bundle ID: $ID - versione: $VERSION ($BUILD) - iOS minimo: $MINOS"
+          test -f "$APP/www/index.html"
+          test -f "$APP/www/app.js"
+          test -f "$APP/www/vendor/liquid-glass.js"
+          test -f "$APP/www/assets/pay.m4a"
+          echo "Bundle ID: $ID - versione: $VERSION ($BUILD) - iOS minimo: $MINOS - web locale: OK"
 
       - name: Package unsigned IPA
         run: |

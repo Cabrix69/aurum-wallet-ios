@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="robots" content="noindex, nofollow">
+<title>Verifica · PRIVATE HOUSE</title>
+<style>
+  :root{color-scheme:light}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    background:#fff;color:#0B0B0C;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    display:grid;place-items:center;
+    min-height:100svh;padding:36px 22px calc(30px + env(safe-area-inset-bottom));
+  }
+  main{width:100%;max-width:480px;text-align:center}
+  .check{
+    display:block;width:clamp(132px,42vw,168px);height:auto;
+    margin:0 auto 28px;
+  }
+  h1{
+    margin:0;font-size:clamp(26px,7vw,34px);line-height:1.12;
+    font-weight:800;letter-spacing:-.035em;
+  }
+  .name{margin:10px 0 0;font-size:20px;font-weight:700;letter-spacing:-.01em}
+  .sub{margin:5px 0 0;color:#6B7280;font-size:14px;line-height:1.45}
+  .meta{
+    margin:24px auto 0;max-width:380px;padding:0;
+    border-top:1px solid #EFEFF2;text-align:left;
+  }
+  .meta[hidden]{display:none}
+  .meta div{
+    display:flex;align-items:baseline;justify-content:space-between;gap:16px;
+    padding:11px 2px;border-bottom:1px solid #EFEFF2;font-size:13.5px;line-height:1.45;
+  }
+  .meta dt{color:#8A8F98;flex:0 0 auto}
+  .meta dd{margin:0;font-weight:600;text-align:right;word-break:break-word;min-width:0}
+  .btc{margin-top:26px}
+  .btc[hidden]{display:none}
+  .btc .label{
+    display:block;margin:0 0 8px;text-align:left;
+    font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8A8F98;
+  }
+  .addrrow{
+    display:flex;align-items:stretch;gap:10px;
+    padding:10px 10px 10px 14px;background:#FAFAFA;
+    border:1px solid #E8E8EC;border-radius:14px;
+  }
+  .addrrow code{
+    flex:1;min-width:0;display:flex;align-items:center;
+    font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    font-size:13.5px;line-height:1.45;font-weight:600;text-align:left;
+    word-break:break-all;overflow-wrap:anywhere;
+  }
+  .addrrow button{
+    flex:0 0 auto;min-width:78px;min-height:44px;padding:0 16px;
+    border:0;border-radius:10px;background:#0B0B0C;color:#fff;
+    font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;
+    -webkit-tap-highlight-color:transparent;transition:background .18s ease;
+  }
+  .addrrow button:active{transform:scale(.985)}
+  .addrrow button.done{background:#0E9F4E}
+  .foot{
+    margin:38px 0 0;color:#B9BDC4;
+    font-size:10.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
+  }
+</style>
+</head>
+<body>
+<main>
+  <svg class="check" viewBox="0 0 160 160" fill="none" aria-hidden="true">
+    <circle cx="80" cy="80" r="72" fill="#EAF8EF"/>
+    <path d="M45 82.5l23.2 23.2L116 56" stroke="#0E9F4E" stroke-width="12.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <h1 id="title">Carta autorizzata</h1>
+  <p class="name" id="name">PRIVATE HOUSE</p>
+  <p class="sub" id="sub"></p>
+  <dl class="meta" id="meta" hidden></dl>
+  <section class="btc" id="btc" hidden>
+    <span class="label">Indirizzo wallet Bitcoin</span>
+    <div class="addrrow">
+      <code id="addr"></code>
+      <button id="copy" type="button">Copia</button>
+    </div>
+  </section>
+  <p class="foot">PRIVATE HOUSE · Verifica</p>
+</main>
+<script>
+(function () {
+  "use strict";
+  var q = new URLSearchParams(location.search);
+  var type = (q.get("t") || "pass").toLowerCase();
+  var name = q.get("n") || "PRIVATE HOUSE";
+  var el = function (id) { return document.getElementById(id); };
+  var title = "Carta autorizzata";
+
+  function randomAddress() {
+    var abc = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+    var bytes = new Uint8Array(38);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+    else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    var out = "bc1q";
+    for (var j = 0; j < bytes.length; j++) out += abc[bytes[j] % 32];
+    return out;
+  }
+
+  el("name").textContent = name;
+  document.title = name + " · Verifica";
+
+  var meta = [];
+  var sub = "";
+  if (type === "btc") {
+    title = "Carta autorizzata";
+    sub = "PRIVATE HOUSE · Wallet Bitcoin";
+    var addr = (q.get("a") || "").trim();
+    if (!/^bc1q[0-9a-z]{20,}$/.test(addr)) addr = randomAddress();
+    el("addr").textContent = addr;
+    el("btc").hidden = false;
+    meta.push(["Rete", "Bitcoin"], ["Stato", "Autorizzata"]);
+  } else if (type === "contact") {
+    title = "Scheda verificata";
+    sub = q.get("co") || "PRIVATE HOUSE · Contatto";
+    meta.push(["Ruolo", q.get("r")], ["Telefono", q.get("ph")]);
+  } else {
+    title = "Tessera autorizzata";
+    sub = q.get("o") || "PRIVATE HOUSE";
+    meta.push(["Intestatario", q.get("h")], ["Seriale", q.get("s")], ["Codice", q.get("c")]);
+  }
+
+  el("title").textContent = title;
+  el("sub").textContent = sub;
+
+  var dl = el("meta");
+  meta.forEach(function (pair) {
+    if (!pair[1]) return;
+    var row = document.createElement("div");
+    var dt = document.createElement("dt");
+    var dd = document.createElement("dd");
+    dt.textContent = pair[0];
+    dd.textContent = pair[1];
+    row.appendChild(dt);
+    row.appendChild(dd);
+    dl.appendChild(row);
+  });
+  dl.hidden = !dl.children.length;
+
+  var copy = el("copy");
+  if (copy) copy.addEventListener("click", function () {
+    var text = el("addr").textContent;
+    var done = function (ok) {
+      if (!ok) {
+        copy.textContent = "Seleziona";
+        try {
+          var range = document.createRange();
+          range.selectNodeContents(el("addr"));
+          var sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        } catch (e) {}
+        setTimeout(function () { copy.textContent = "Copia"; }, 2200);
+        return;
+      }
+      copy.textContent = "Copiato";
+      copy.classList.add("done");
+      setTimeout(function () {
+        copy.textContent = "Copia";
+        copy.classList.remove("done");
+      }, 1700);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { fallback(); });
+    } else {
+      fallback();
+    }
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      done(ok);
+    }
+  });
+})();
+</script>
+</body>
+</html>

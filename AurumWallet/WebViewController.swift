@@ -11,7 +11,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     static weak var current: WebViewController?
     private var webView: WKWebView!
     private var retryWork: DispatchWorkItem?
-    private let startURL = URL(string: "https://aurum-house-portafoglio-8bsp3f.freebuff.site/")!
+    private static let localHost = LocalWebServer.host
 
     /// File di backup nella cartella Documenti (visibile in Files app).
     private var backupFileURL: URL {
@@ -89,7 +89,25 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
 
     private func load() {
         retryWork?.cancel()
-        webView.load(URLRequest(url: startURL, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
+        LocalWebServer.shared.start { [weak self] port in
+            guard let self else { return }
+            guard let url = URL(string: "http://\(Self.localHost):\(port)/index.html") else {
+                self.showLocalServerError("Indirizzo locale non valido.")
+                return
+            }
+            self.webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15))
+        } onError: { [weak self] message in
+            self?.showLocalServerError(message)
+        }
+    }
+
+    private func showLocalServerError(_ message: String) {
+        guard view.window != nil, presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "Portafoglio non disponibile", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Riprova", style: .default) { [weak self] _ in
+            self?.load()
+        })
+        present(alert, animated: true)
     }
 
     // MARK: - Permessi
@@ -234,12 +252,16 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             return
         }
         if url.scheme == "http" || url.scheme == "https" {
-            if url.host == startURL.host {
+            if url.host == Self.localHost {
                 decisionHandler(.allow)
             } else {
                 UIApplication.shared.open(url)
                 decisionHandler(.cancel)
             }
+            return
+        }
+        if url.scheme == "about" || url.scheme == "data" || url.scheme == "blob" {
+            decisionHandler(.allow)
             return
         }
         UIApplication.shared.open(url)
@@ -277,14 +299,30 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             }
         }
 
-        // Ripristino automatico: se localStorage è vuoto e esiste un backup, lo carico.
-        webView.evaluateJavaScript("localStorage.length") { [weak self] result, _ in
+        // Migrazione al nuovo origine locale: unisce il backup una volta sola.
+        // Se localStorage è vuoto (reinstallazione), il backup viene ripristinato.
+        let walletKeysCount = """
+        (function(){
+          var n = 0;
+          for (var i = 0; i < localStorage.length; i++) {
+            var k = localStorage.key(i);
+            if (k && (k.indexOf('private.') === 0 || k.indexOf('aurum.') === 0)) n++;
+          }
+          return n;
+        })();
+        """
+        webView.evaluateJavaScript(walletKeysCount) { [weak self] result, _ in
             guard let self = self else { return }
             let count = (result as? Int) ?? 0
-            if count > 0 { return }
+            let mergedKey = "offlineBackupMerged"
+            let alreadyMerged = UserDefaults.standard.bool(forKey: mergedKey)
+            if alreadyMerged && count > 0 { return }
             guard FileManager.default.fileExists(atPath: self.backupFileURL.path),
                   let data = try? Data(contentsOf: self.backupFileURL),
-                  let json = String(data: data, encoding: .utf8) else { return }
+                  let json = String(data: data, encoding: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data),
+                  object is [String: Any] else { return }
+            UserDefaults.standard.set(true, forKey: mergedKey)
             let escaped = json
                 .replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "'", with: "\\'")
@@ -292,8 +330,14 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             (function(){
               try {
                 var d = JSON.parse('\(escaped)');
-                for (var k in d) { if (Object.prototype.hasOwnProperty.call(d, k)) localStorage.setItem(k, d[k]); }
-                location.reload();
+                var added = 0;
+                for (var k in d) {
+                  if (Object.prototype.hasOwnProperty.call(d, k) && localStorage.getItem(k) === null) {
+                    localStorage.setItem(k, d[k]);
+                    added++;
+                  }
+                }
+                if (added > 0) location.reload();
               } catch (e) {}
             })();
             """
@@ -333,8 +377,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     private func scheduleRetry() {
         retryWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.webView.load(URLRequest(url: self.startURL))
+            self?.load()
         }
         retryWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
