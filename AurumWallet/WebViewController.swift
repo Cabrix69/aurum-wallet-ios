@@ -357,10 +357,6 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        // Attiva il giroscopio come su ABT Wallet: appena la pagina è pronta,
-        // primiamo il sensore senza attendere un gesto dell'utente.
-        webView.evaluateJavaScript("if (typeof primeTilt === 'function') primeTilt();", completionHandler: nil)
-
         // Stato permesso notifiche native, per la UI impostazioni.
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             DispatchQueue.main.async {

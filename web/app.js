@@ -3235,12 +3235,12 @@ payNfc.addEventListener("click", () => {
 
 /* ---------- pagamento contactless ---------- */
 let tiltListening = false;
-let tiltAsked = false;
+let tiltAsking = false;
 let tiltActive = false;
-let tiltDenied = false;
 let tiltEventSeen = false;
 let tiltSince = 0;
 let tiltArmedAt = 0;
+let tiltGestureAt = 0;
 
 const TILT_KEY = "private.tilt.v1";
 
@@ -3254,39 +3254,45 @@ function saveTiltState(state) {
   try { localStorage.setItem(TILT_KEY, state); } catch (err) {}
 }
 
+/* iOS accetta la richiesta solo dentro un tocco reale. La chiamata che
+   l'app fa all'avvio della pagina non vale, e può far bloccare il sensore:
+   qui viene ignorata e il permesso si richiede al primo tocco. */
 function primeTilt() {
-  if (tiltActive || tiltAsked || tiltDenied) return;
+  if (tiltActive || tiltAsking) return;
   if (typeof window.DeviceOrientationEvent === "undefined") return;
+  if (!tiltGestureAt || Date.now() - tiltGestureAt > 1500) return;
   const DOE = window.DeviceOrientationEvent;
-  /* iOS: la richiesta va fatta dentro un gesto. Se il permesso è ancora ricordato,
-     iOS risponde "granted" senza mostrare nulla; se lo ha dimenticato, chiede una volta. */
   if (typeof DOE.requestPermission !== "function") {
     tiltActive = true;
     attachTiltListener();
     return;
   }
-  tiltAsked = true;
+  tiltAsking = true;
   let ask;
-  try { ask = DOE.requestPermission(); } catch (err) { tiltDenied = true; return; }
+  try { ask = DOE.requestPermission(); } catch (err) { tiltAsking = false; return; }
+  const timer = setTimeout(() => { tiltAsking = false; }, 8000);
   Promise.resolve(ask).then(res => {
-    if (res === "granted") {
-      tiltActive = true;
-      saveTiltState("granted");
-      attachTiltListener();
-      if (paySheet.classList.contains("open")) armTiltGesture();
-    } else {
-      tiltDenied = true;
-    }
-  }).catch(() => { tiltDenied = true; });
+    clearTimeout(timer);
+    tiltAsking = false;
+    if (res !== "granted") return;
+    tiltActive = true;
+    saveTiltState("granted");
+    attachTiltListener();
+    if (paySheet.classList.contains("open")) armTiltGesture();
+  }).catch(() => { clearTimeout(timer); tiltAsking = false; });
 }
 
 /* il primo gesto sulla pagina riaggancia il sensore, senza testi visibili */
 ["pointerdown", "touchstart", "click"].forEach(type => {
-  document.addEventListener(type, primeTilt, { capture: true, once: true, passive: true });
+  document.addEventListener(type, () => {
+    tiltGestureAt = Date.now();
+    primeTilt();
+  }, { capture: true, once: true, passive: true });
 });
 
 function armTilt() {
   if (typeof window.DeviceOrientationEvent === "undefined") return;
+  tiltGestureAt = Date.now();
   if (tiltActive || tiltEventSeen) {
     tiltActive = true;
     attachTiltListener();
