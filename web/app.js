@@ -1197,6 +1197,7 @@ function applyListFilter(filter) {
     const ok = (cardFilter === "all" || host.dataset.kind === cardFilter) &&
       (!q || (host.dataset.search || "").includes(q));
     host.hidden = !ok;
+    host.classList.toggle("first-visible", ok && first);
     host.classList.toggle("stacked", ok && !first);
     if (ok) { first = false; shown++; }
   });
@@ -2030,14 +2031,11 @@ async function embedCardArtImage(p, raw) {
   if (loadingCardImages.has(raw)) return loadingCardImages.get(raw);
   const job = (async () => {
     const id = remoteCardArtId(raw);
-    let data = "";
-    try { if (id) data = await downloadCardArtImage(id); } catch (e) {}
-    if (!data) {
-      if (!(await preloadImage(raw))) return;
-      data = raw;
-    }
-    internetCardImages.set(raw, data);
-    if (/^data:image\//i.test(data)) {
+    const direct = preloadImage(raw).then(ok => ok ? raw : "");
+    const native = id ? downloadCardArtImage(id).catch(() => "") : Promise.resolve("");
+    const persist = data => {
+      internetCardImages.set(raw, data);
+      if (!/^data:image\//i.test(data)) return;
       p.image = data;
       if (p.custom) {
         clearTimeout(cardImageSaveTimer);
@@ -2047,8 +2045,17 @@ async function embedCardArtImage(p, raw) {
         clearTimeout(cardImageSaveTimer);
         cardImageSaveTimer = setTimeout(() => { saveCustom(); saveCardImages(); }, 250);
       }
-    }
+    };
+    // Il download diretto e il bridge nativo partono insieme. Vince il primo
+    // che ha l'immagine intera: la carta non resta vuota ad aspettare il bridge.
+    let data = await Promise.race([native, direct]);
+    if (!data) data = (await native) || (await direct);
+    if (!data) return;
+    persist(data);
     paintCardImage(p.id, data);
+    if (data === raw && id) {
+      native.then(value => { if (value) persist(value); });
+    }
   })().finally(() => loadingCardImages.delete(raw));
   loadingCardImages.set(raw, job);
   return job;
