@@ -18,7 +18,7 @@ function saveDeletedBase() { try { localStorage.setItem(DELETED_BASE_KEY, JSON.s
 const BASE_OVERRIDES_KEY = "private.baseoverrides.v1";
 let baseOverrides = {};
 try { baseOverrides = JSON.parse(localStorage.getItem(BASE_OVERRIDES_KEY) || "{}") || {}; } catch (e) { baseOverrides = {}; }
-function saveBaseOverrides() { try { localStorage.setItem(BASE_OVERRIDES_KEY, JSON.stringify(baseOverrides)); } catch (e) {} }
+function saveBaseOverrides() { try { localStorage.setItem(BASE_OVERRIDES_KEY, JSON.stringify(baseOverrides)); } catch (e) {} try { if (typeof window.__pwDump === "function") window.__pwDump(); } catch (e) {} }
 
 const STORE = "private.custom.v1";
 
@@ -337,6 +337,7 @@ function saveCustom() {
   } catch (e) {
     showError("Spazio esaurito sul dispositivo: rimuovi una tessera con immagine e riprova.");
   }
+  try { if (typeof window.__pwDump === "function") window.__pwDump(); } catch (e) {}
 }
 
 const ORDER_KEY = "private.order.v1";
@@ -858,6 +859,7 @@ function saveCardImages() {
   try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); } catch (e) {
     showError("Spazio esaurito sul dispositivo: usa una foto più piccola.");
   }
+  try { if (typeof window.__pwDump === "function") window.__pwDump(); } catch (e) {}
 }
 
 /* immagine di una carta base: una copia sola, così sopravvive alla riapertura */
@@ -866,6 +868,8 @@ function storeBaseImage(id, image) {
   saveCardImages();
   const ov = baseOverrides[id];
   if (ov && typeof ov === "object" && "image" in ov) { delete ov.image; saveBaseOverrides(); }
+  /* manda subito il dump al file di backup nativo, così non si perde */
+  try { if (typeof window.__pwDump === "function") window.__pwDump(); } catch (e) {}
 }
 
 /* ---------- wallet: carte con saldo ---------- */
