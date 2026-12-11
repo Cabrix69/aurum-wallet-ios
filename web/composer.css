@@ -97,6 +97,17 @@
 .pass.has-img{background-size:cover;background-position:center;background-repeat:no-repeat}
 .pass.has-img::after{opacity:.22}
 
+/* chiave: solo l'immagine, senza cornice, trama o testi */
+.pass.key-card{
+  padding:0;
+  background-color:#111;
+  background-size:cover;
+  background-position:center;
+  background-repeat:no-repeat;
+}
+.pass.key-card::before,
+.pass.key-card::after{display:none}
+
 /* ---------- solo verticale: in orizzontale il sito non si usa ---------- */
 .rotate{
   position:fixed;inset:0;z-index:95;display:none;
@@ -615,4 +626,3 @@ button:focus-visible,.brand:focus-visible,.cc-front:focus-visible{
   background:radial-gradient(55% 55% at var(--mx,50%) var(--my,24%),rgba(255,255,255,.16),rgba(255,255,255,0) 72%);
   mix-blend-mode:screen;opacity:.8;
 }
-#sheetBody .key-access{margin-top:16px}

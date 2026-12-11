@@ -1153,16 +1153,21 @@ function walletMarkup(p) {
 
 function cardMarkup(p, big) {
   const image = rasterImageData(p.image);
-  const cls = "pass" + (big ? " big" : "") + (image ? " has-img" : "");
+  const keyCard = isKey(p);
+  const cls = "pass" + (big ? " big" : "") + (image ? " has-img" : "") + (keyCard ? " key-card" : "");
   const style = image
-    ? ` style="background-image:linear-gradient(150deg,rgba(0,0,0,.55),rgba(0,0,0,.87)),url('${image}')"`
+    ? keyCard
+      ? ` style="background-image:url('${image}')"`
+      : ` style="background-image:linear-gradient(150deg,rgba(0,0,0,.55),rgba(0,0,0,.87)),url('${image}')"`
     : "";
   const a11y = big ? "" : ` tabindex="0" role="button" aria-label="Apri ${esc(p.title)}"`;
-  return `<article class="${cls}" data-theme="${esc(p.theme || "gold")}"${style}${a11y}>
-    ${big ? '<span class="pass-sheen" aria-hidden="true"></span>' : ""}
+  const content = keyCard ? "" : `
     <div class="pass-line"><span class="org">${esc(p.org)}</span><span class="ser">${esc(p.serial)}</span></div>
     <div class="pass-mid"><h3>${esc(p.title)}</h3><span class="line">${esc(p.line)}</span></div>
-    <div class="pass-low"><span class="holder">${esc(p.holder)}</span><span class="meta">${esc(p.meta)}</span></div>
+    <div class="pass-low"><span class="holder">${esc(p.holder)}</span><span class="meta">${esc(p.meta)}</span></div>`;
+  return `<article class="${cls}" data-theme="${esc(p.theme || "gold")}"${style}${a11y}>
+    ${big && !keyCard ? '<span class="pass-sheen" aria-hidden="true"></span>' : ""}
+    ${content}
   </article>`;
 }
 
@@ -1183,7 +1188,12 @@ function render(filter) {
 }
 
 function detailMarkup(p) {
-  const qr = p.key ? null : qrFor(p);
+  if (isKey(p)) {
+    return `
+    ${cardMarkup(p, true)}
+    ${p.custom ? `<button class="danger" type="button" data-del="${esc(p.id)}">Elimina tessera</button>` : ""}`;
+  }
+  const qr = qrFor(p);
   const rows = (p.rows || []).map(([k, v, cls]) =>
     `<div class="row"><dt>${esc(k)}</dt><dd${cls ? ` class="${esc(cls)}-sm"` : ""}>${esc(v)}</dd></div>`
   ).join("");
@@ -1202,7 +1212,6 @@ function detailMarkup(p) {
     <section class="panel" data-panel="back" hidden>
       <ul class="notes">${notes}</ul>
     </section>
-    ${isKey(p) ? `<button class="primary key-access" type="button" data-keyaccess="${esc(p.id)}">Apri con NFC</button>` : ""}
     ${p.custom ? `<button class="danger" type="button" data-del="${esc(p.id)}">Elimina tessera</button>` : ""}`;
 }
 
@@ -1339,7 +1348,8 @@ function renderCard(p, srcEl) {
     });
   }
 
-  sheetTag.textContent = p.tag || "Tessera";
+  sheetTag.hidden = isKey(p);
+  sheetTag.textContent = isKey(p) ? "" : (p.tag || "Tessera");
   if (from) { sheet.classList.add("hero"); void sheet.offsetWidth; }
   else sheet.classList.remove("hero");
   sheet.classList.add("open");
@@ -1621,8 +1631,6 @@ window.addEventListener("click", e => {
 }, true);
 
 sheetBody.addEventListener("click", e => {
-  const keyBtn = e.target.closest("[data-keyaccess]");
-  if (keyBtn) { openAccess(keyBtn.dataset.keyaccess); return; }
   const keyFace = e.target.closest(".pass.big");
   if (keyFace) {
     const kp = allPasses().find(x => x.id === openId);
