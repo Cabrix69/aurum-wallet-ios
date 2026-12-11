@@ -308,7 +308,7 @@ const CARDART_CATALOG = [
 
 function rasterImageData(value) {
   const src = typeof value === "string" ? value.trim() : "";
-  if (/^data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(src)) return src;
+  if (/^data:image\/(?:jpeg|png|gif|webp);base64,/i.test(src)) return src;
   if (/^https:\/\/cardart\.cc\/c\/[A-Za-z0-9]+\/download$/i.test(src)) return src;
   if (/^\/api\/cardart-image\?id=[A-Za-z0-9]+$/i.test(src)) return src;
   return "";
@@ -757,13 +757,20 @@ function clearError() {
   if (box) box.hidden = true;
 }
 
+const qrCache = new Map();
+
 function makeQR(text) {
+  const key = String(text == null ? "" : text);
+  if (qrCache.has(key)) return qrCache.get(key);
   try {
     if (typeof qrcode !== "function") return null;
     const qr = qrcode(0, "M");
-    qr.addData(text);
+    qr.addData(key);
     qr.make();
-    return qr.createDataURL(8, 0);
+    const out = qr.createDataURL(8, 0);
+    if (qrCache.size >= 48) qrCache.delete(qrCache.keys().next().value);
+    qrCache.set(key, out);
+    return out;
   } catch (e) {
     return null;
   }
@@ -961,7 +968,9 @@ function txRow(t) {
   const cat = t.cat ? `<em class="txcat">${esc(t.cat)}</em>` : "";
   const receiptUrl = rasterImageData(t.receipt);
   const receipt = receiptUrl ? `<div class="txreceipt"><img src="${receiptUrl}" alt="Ricevuta del movimento"></div>` : "";
-  return `<div class="txitem">
+  const full = txFull(t.date);
+  const q = [t.title, t.note, t.ext, t.cat, full, euro(t.amount)].filter(Boolean).join(" ").toLowerCase();
+  return `<div class="txitem" data-q="${esc(q)}">
     <div class="txaction"><button type="button" data-txdel="${esc(t.id)}">Rimuovi</button></div>
     <div class="txswipe">
       <button class="txrow" type="button" data-tx="${esc(t.id)}" aria-expanded="false">
@@ -971,7 +980,7 @@ function txRow(t) {
         <span class="txchev" aria-hidden="true">›</span>
       </button>
       <div class="txdetail" hidden>
-        <span>${txFull(t.date)}</span>
+        <span>${full}</span>
         ${t.note && t.note !== t.title ? `<span>${esc(t.note)}</span>` : ""}
         ${t.ext ? `<span>${esc(t.ext)}</span>` : ""}
         ${receipt}
@@ -1173,19 +1182,36 @@ function cardMarkup(p, big) {
   </article>`;
 }
 
-function render(filter) {
-  const q = (filter || "").trim().toLowerCase();
-  const shown = allPasses().filter(p => {
-    if (cardFilter !== "all" && kindOf(p) !== cardFilter) return false;
-    if (!q) return true;
-    const rows = (p.rows || []).flat().map(String);
-    return [p.title, p.org, p.line, p.holder, p.meta, p.tag, p.code].concat(rows)
-      .join(" ").toLowerCase().includes(q);
-  });
+function cardSearchText(p) {
+  const rows = (p.rows || []).flat().map(String);
+  return [p.title, p.org, p.line, p.holder, p.meta, p.tag, p.code].concat(rows)
+    .join(" ").toLowerCase();
+}
 
-  list.innerHTML = shown.map((p, i) => `<div data-open="${esc(p.id)}" style="z-index:${i + 1}">${isWallet(p) ? walletThumb(p) : cardMarkup(p, false)}</div>`).join("");
+/* il filtro non ricostruisce le carte: mostra o nasconde quelle già presenti */
+function applyListFilter(filter) {
+  const q = (filter || "").trim().toLowerCase();
+  let shown = 0;
+  let first = true;
+  list.querySelectorAll(":scope > [data-open]").forEach(host => {
+    const ok = (cardFilter === "all" || host.dataset.kind === cardFilter) &&
+      (!q || (host.dataset.search || "").includes(q));
+    host.hidden = !ok;
+    host.classList.toggle("stacked", ok && !first);
+    if (ok) { first = false; shown++; }
+  });
   empty.textContent = q ? "Nessuna tessera corrisponde alla ricerca." : (FILTER_EMPTY[cardFilter] || FILTER_EMPTY.all);
-  empty.hidden = shown.length > 0;
+  empty.hidden = shown > 0;
+  return shown;
+}
+
+function render(filter) {
+  const all = allPasses();
+  list.innerHTML = all.map((p, i) => {
+    const kind = kindOf(p);
+    return `<div data-open="${esc(p.id)}" data-kind="${esc(kind)}" data-search="${esc(cardSearchText(p))}" style="z-index:${i + 1}">${isWallet(p) ? walletThumb(p) : cardMarkup(p, false)}</div>`;
+  }).join("");
+  applyListFilter(filter);
   syncCardsToNative();
 }
 
@@ -1253,7 +1279,9 @@ function flyCardOut(card, srcEl) {
   /* quanto la carta che sta davanti copre questo posto nella pila:
      nell'ultimo tratto la carta rientrante si taglia lì, così sparisce sotto */
   const host = srcEl.closest("[data-open]");
-  const nextBox = host && host.nextElementSibling ? host.nextElementSibling.getBoundingClientRect() : null;
+  let next = host && host.nextElementSibling;
+  while (next && next.hidden) next = next.nextElementSibling;
+  const nextBox = next ? next.getBoundingClientRect() : null;
   const cover = nextBox && b.height
     ? Math.max(0, Math.min(92, ((b.bottom - nextBox.top) / b.height) * 100))
     : 0;
@@ -1571,7 +1599,7 @@ function dropPile() {
 }
 
 list.addEventListener("touchstart", e => {
-  if (e.touches.length !== 1 || search.value.trim()) return;
+  if (e.touches.length !== 1 || search.value.trim() || cardFilter !== "all") return;
   const host = e.target.closest("[data-open]");
   if (!host) return;
   const t = e.touches[0];
@@ -2489,7 +2517,7 @@ document.addEventListener("keydown", e => {
   else if (sheet.classList.contains("open")) closePass();
 });
 
-search.addEventListener("input", () => render(search.value));
+search.addEventListener("input", () => applyListFilter(search.value));
 
 function setSectionMenu(open) {
   if (!sectionMenu || !sectionBtn || !sectionPop) return;
@@ -2507,7 +2535,7 @@ function chooseSection(btn) {
   });
   if (sectionLabel) sectionLabel.textContent = FILTER_LABELS[cardFilter] || FILTER_LABELS.all;
   if (cardsScroll) cardsScroll.scrollTop = 0;
-  render(search.value);
+  applyListFilter(search.value);
   setSectionMenu(false);
 }
 
@@ -2900,11 +2928,16 @@ function showPayCardPicker() {
   document.body.appendChild(overlay);
 }
 
+let nativeCardsJson = "";
+
 function syncCardsToNative() {
   try {
     const cards = allPasses().filter(p => isWallet(p)).map(p => ({ id: p.id, title: p.title || "Carta" }));
+    const json = JSON.stringify(cards);
+    if (json === nativeCardsJson) return;
+    nativeCardsJson = json;
     if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cards) {
-      window.webkit.messageHandlers.cards.postMessage(JSON.stringify(cards));
+      window.webkit.messageHandlers.cards.postMessage(json);
     }
   } catch (e) {}
 }
@@ -3899,7 +3932,7 @@ function filterTxDom() {
   const q = txQuery.trim().toLowerCase();
   const items = sheetBody.querySelectorAll(".txitem");
   items.forEach(item => {
-    item.hidden = !!q && !item.textContent.toLowerCase().includes(q);
+    item.hidden = !!q && !(item.dataset.q || "").includes(q);
   });
   sheetBody.querySelectorAll(".wmonth").forEach(m => {
     m.hidden = !Array.from(m.querySelectorAll(".txitem")).some(i => !i.hidden);

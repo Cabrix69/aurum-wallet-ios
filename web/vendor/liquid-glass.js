@@ -6,7 +6,6 @@ const PANEL = { radius: 12, material: "clear", blur: 22, bezel: 14, refraction: 
 const CIRCLE = { radius: "circle", material: "regular", blur: 18, bezel: 10, refraction: 8, fill: "rgba(58,58,60,.88)", specular: 0.75 };
 
 const TARGETS = [
-  [".search", Object.assign({}, PANEL, { radius: 12, fill: "rgba(46,46,48,.92)", specular: 0.6 })],
   [".tabs", Object.assign({}, PANEL, { radius: 14, fill: "rgba(44,44,46,.72)" })],
   [".section-btn", { radius: 15, material: "regular", blur: 18, bezel: 9, refraction: 8, fill: "rgba(44,44,46,.72)", specular: 0.7 }],
   [".section-pop", Object.assign({}, PANEL, { radius: 14, fill: "rgba(26,26,28,.68)", bezel: 12, refraction: 10, specular: 0.5 })],
