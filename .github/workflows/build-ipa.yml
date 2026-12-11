@@ -29,7 +29,7 @@ jobs:
       - name: Validate local web server
         run: |
           set -euo pipefail
-          trap 'cat /tmp/pwserver/log 2>/dev/null || true' ERR
+          trap 'code=$?; [ -n "${PID:-}" ] && kill "$PID" 2>/dev/null || true; msg=$(cat /tmp/pwserver/build.log /tmp/pwserver/log 2>/dev/null | tail -n 30 | tr "\n" " " | cut -c1-1800 || true); echo "::error::Server locale fallito (exit $code): $msg"; exit $code' ERR
           rm -rf /tmp/pwserver
           mkdir -p /tmp/pwserver
           cp AurumWallet/LocalWebServer.swift /tmp/pwserver/
@@ -49,7 +49,7 @@ jobs:
           })
           RunLoop.main.run(until: Date().addingTimeInterval(30))
           SWIFT
-          swiftc -O -o /tmp/pwserver/server /tmp/pwserver/LocalWebServer.swift /tmp/pwserver/main.swift
+          swiftc -O -o /tmp/pwserver/server /tmp/pwserver/LocalWebServer.swift /tmp/pwserver/main.swift > /tmp/pwserver/build.log 2>&1
           /tmp/pwserver/server > /tmp/pwserver/log 2>&1 &
           PID=$!
           for _ in $(seq 1 40); do
@@ -57,10 +57,10 @@ jobs:
             sleep 0.25
           done
           grep -q READY /tmp/pwserver/log
-          curl -fsS http://127.0.0.1:47821/index.html | grep -q "PRIVATE WALLET"
-          curl -fsSI http://127.0.0.1:47821/index.html | grep -qi "Content-Type: text/html"
-          curl -fsS http://127.0.0.1:47821/app.js | grep -q 'location.hostname !== "127.0.0.1"'
-          CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:47821/non-esiste)
+          curl --noproxy '*' -fsS http://127.0.0.1:47821/index.html | grep -q "PRIVATE WALLET"
+          curl --noproxy '*' -fsSI http://127.0.0.1:47821/index.html | grep -qi "Content-Type: text/html"
+          curl --noproxy '*' -fsS http://127.0.0.1:47821/app.js | grep -q 'location.hostname !== "127.0.0.1"'
+          CODE=$(curl --noproxy '*' -s -o /dev/null -w "%{http_code}" http://127.0.0.1:47821/non-esiste)
           test "$CODE" = "404"
           kill "$PID" || true
           wait "$PID" 2>/dev/null || true

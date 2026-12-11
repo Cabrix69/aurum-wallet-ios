@@ -91,7 +91,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         retryWork?.cancel()
         LocalWebServer.shared.start { [weak self] port in
             guard let self else { return }
-            guard let url = URL(string: "http://\(Self.localHost):\(port)/index.html") else {
+            guard let url = URL(string: "http://\(WebViewController.localHost):\(port)/index.html") else {
                 self.showLocalServerError("Indirizzo locale non valido.")
                 return
             }

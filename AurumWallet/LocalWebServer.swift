@@ -27,7 +27,7 @@ final class LocalWebServer {
     func start(onReady: @escaping (UInt16) -> Void, onError: @escaping (String) -> Void) {
         queue.async {
             if self.ready {
-                DispatchQueue.main.async { onReady(Self.port) }
+                DispatchQueue.main.async { onReady(LocalWebServer.port) }
                 return
             }
             self.readyHandlers.append(onReady)
@@ -46,10 +46,10 @@ final class LocalWebServer {
                 let parameters = NWParameters.tcp
                 parameters.allowLocalEndpointReuse = true
                 parameters.requiredLocalEndpoint = .hostPort(
-                    host: NWEndpoint.Host(Self.host),
-                    port: NWEndpoint.Port(rawValue: Self.port)!
+                    host: .ipv4(.loopback),
+                    port: NWEndpoint.Port(rawValue: LocalWebServer.port)!
                 )
-                let listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: Self.port)!)
+                let listener = try NWListener(using: parameters)
                 self.listener = listener
                 listener.stateUpdateHandler = { [weak self] state in
                     guard let self else { return }
@@ -60,7 +60,7 @@ final class LocalWebServer {
                         let handlers = self.readyHandlers
                         self.readyHandlers.removeAll()
                         self.errorHandlers.removeAll()
-                        DispatchQueue.main.async { handlers.forEach { $0(Self.port) } }
+                        DispatchQueue.main.async { handlers.forEach { $0(LocalWebServer.port) } }
                     case .waiting(let error):
                         self.fail("Server locale in attesa: \(error.localizedDescription)")
                     case .failed(let error):
@@ -164,12 +164,14 @@ final class LocalWebServer {
 
         let mime = Self.mimeType(target.pathExtension)
         let total = fileData.count
-        let rangeValue = lines.dropFirst().first { $0.lowercased().hasPrefix("range:") }
-        let requestedRange = rangeValue
-            .flatMap { $0.split(separator: ":", maxSplits: 1).last }
-            .map { String($0).trimmingCharacters(in: .whitespaces) }
+        var requestedRange: String?
+        if let rangeLine = lines.dropFirst().first(where: { $0.lowercased().hasPrefix("range:") }),
+           let colon = rangeLine.firstIndex(of: ":") {
+            requestedRange = String(rangeLine[rangeLine.index(after: colon)...])
+                .trimmingCharacters(in: .whitespaces)
+        }
 
-        if let requestedRange, let range = Self.byteRange(requestedRange, total: total) {
+        if let requestedRange = requestedRange, let range = Self.byteRange(requestedRange, total: total) {
             let body = fileData.subdata(in: range)
             let headers = [
                 "HTTP/1.1 206 Partial Content",
