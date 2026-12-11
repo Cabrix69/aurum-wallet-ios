@@ -454,19 +454,8 @@ let contacts = [];
 try { contacts = JSON.parse(localStorage.getItem(BOOK_KEY) || "[]") || []; } catch (e) { contacts = []; }
 function saveContacts() { try { localStorage.setItem(BOOK_KEY, JSON.stringify(contacts)); } catch (e) {} }
 
-let toastTimer = 0;
-function toast(text) {
-  const el = document.getElementById("toast");
-  if (!el) return;
-  el.textContent = text;
-  el.hidden = false;
-  requestAnimationFrame(() => el.classList.add("in"));
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    el.classList.remove("in");
-    setTimeout(() => { el.hidden = true; }, 240);
-  }, 2200);
-}
+/* I messaggi brevi in basso sono stati rimossi: restano gli errori nel form. */
+function toast() {}
 
 
 const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

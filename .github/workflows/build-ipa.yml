@@ -93,7 +93,7 @@ jobs:
           ATS=$(plutil -extract NSAppTransportSecurity.NSAllowsLocalNetworking raw "$APP/Info.plist")
           EXE=$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")
           test "$ID" = "com.private.wallet"
-          test "$VERSION" = "1.9"
+          test "$VERSION" = "1.10"
           test "$ATS" = "true"
           test -n "$MOTION"
           test -n "$EXE"
