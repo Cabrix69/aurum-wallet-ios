@@ -1901,13 +1901,89 @@ function cardArtImageLoads(url) {
   });
 }
 
+let cardImageRequest = 0;
+const cardImageWaiters = new Map();
+
+/* iOS: scarica i byte dell'immagine CardArt, così resta sul dispositivo */
+function nativeCardArtImage(id) {
+  return new Promise(resolve => {
+    const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cardimage;
+    if (!bridge || !id) { resolve(""); return; }
+    const token = "cardart-" + (++cardImageRequest);
+    const finish = value => {
+      if (!cardImageWaiters.has(token)) return;
+      cardImageWaiters.delete(token);
+      const src = typeof value === "string" ? value : "";
+      resolve(/^data:image\//i.test(src) ? src : "");
+    };
+    cardImageWaiters.set(token, finish);
+    try { bridge.postMessage({ id, token }); } catch (e) { finish(""); return; }
+    setTimeout(() => finish(""), 15000);
+  });
+}
+
+window.__cardImageResult = function (result) {
+  if (!result || !result.token) return;
+  const finish = cardImageWaiters.get(result.token);
+  if (finish) finish(result.data);
+};
+
 async function cardArtAppliedImage(id) {
-  const direct = cardArtDownloadUrl(id);
-  if (await cardArtImageLoads(direct)) return direct;
+  const nativeImage = await nativeCardArtImage(id);
+  if (nativeImage) {
+    try { return await readCardImageFromUrl(nativeImage, 1400); }
+    catch (e) { return nativeImage; }
+  }
   const proxied = cardArtImageUrl(id);
-  if (!(await cardArtImageLoads(proxied))) throw new Error("cardart non raggiungibile");
-  try { return await readCardImageFromUrl(proxied, 1400); }
-  catch (e) { return proxied; }
+  if (await cardArtImageLoads(proxied)) {
+    try { return await readCardImageFromUrl(proxied, 1400); }
+    catch (e) {}
+  }
+  const direct = cardArtDownloadUrl(id);
+  try { return await readCardImageFromUrl(direct, 1400); }
+  catch (e) {}
+  if (await cardArtImageLoads(direct)) return direct;
+  throw new Error("cardart non raggiungibile");
+}
+
+function remoteCardArtId(value) {
+  const src = typeof value === "string" ? value.trim() : "";
+  const m = src.match(/^https:\/\/cardart\.cc\/c\/([A-Za-z0-9]+)\/download$/i);
+  if (m) return m[1];
+  const p = src.match(/^\/api\/cardart-image\?id=([A-Za-z0-9]+)$/i);
+  return p ? p[1] : "";
+}
+
+/* Le immagini CardArt già salvate come link vengono copiate sul dispositivo:
+   così compaiono subito, anche senza rete. */
+async function hydrateCardImages() {
+  const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cardimage;
+  if (!bridge) return;
+  const jobs = [];
+  const add = (p, apply) => {
+    const id = remoteCardArtId(p.image);
+    if (id) jobs.push({ id, apply });
+  };
+  custom.forEach(p => add(p, data => { p.image = data; }));
+  BASE.forEach(p => add(p, data => { p.image = data; cardImages[p.id] = data; }));
+  if (!jobs.length) return;
+  let changed = false;
+  await Promise.all(jobs.map(async job => {
+    try {
+      const src = await nativeCardArtImage(job.id);
+      if (!src) return;
+      let data = src;
+      try { data = await readCardImageFromUrl(src, 1400); } catch (e) {}
+      job.apply(data);
+      changed = true;
+    } catch (e) {}
+  }));
+  if (!changed) return;
+  saveCustom();
+  saveCardImages();
+  if (!sheet.classList.contains("open") && !composer.classList.contains("open") && !paySheet.classList.contains("open")) {
+    render(search.value);
+  }
 }
 
 function cardArtUnavailable() {
@@ -4160,6 +4236,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 applyProfile();
 runRecurring(true);
 render("");
+hydrateCardImages();
 checkExpiry();
 loadRates();
 

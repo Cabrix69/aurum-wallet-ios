@@ -38,6 +38,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         ucc.add(self, name: "requestNotifyPermission")
         ucc.add(self, name: "cards")
         ucc.add(self, name: "biometric")
+        ucc.add(self, name: "cardimage")
 
         // Ponte JS: invia un dump di localStorage a Swift in modo periodico.
         let script = WKUserScript(source: """
@@ -238,6 +239,14 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             }
             return
         }
+        if message.name == "cardimage" {
+            guard let body = message.body as? [String: Any],
+                  let id = body["id"] as? String,
+                  let token = body["token"] as? String,
+                  id.range(of: "^[A-Za-z0-9]{1,64}$", options: .regularExpression) != nil else { return }
+            downloadCardImage(id: id, token: token)
+            return
+        }
         if message.name == "requestNotifyPermission" {
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
                 DispatchQueue.main.async {
@@ -249,6 +258,45 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
                 }
             }
             return
+        }
+    }
+
+    /// Scarica l'immagine CardArt e la passa alla pagina come data URL:
+    /// così l'immagine resta sul dispositivo e non ricarica a ogni apertura.
+    private func downloadCardImage(id: String, token: String) {
+        guard let url = URL(string: "https://cardart.cc/c/\(id)/download") else {
+            deliverCardImage(token: token, dataURL: nil)
+            return
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        request.setValue("PrivateWallet/1.5", forHTTPHeaderField: "User-Agent")
+        request.setValue("image/*", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+            guard let self = self else { return }
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            let mime = http?.mimeType ?? "image/jpeg"
+            guard status >= 200, status < 300,
+                  let data = data, !data.isEmpty, data.count <= 12 * 1024 * 1024 else {
+                self.deliverCardImage(token: token, dataURL: nil)
+                return
+            }
+            let type = mime.hasPrefix("image/") ? mime : "image/jpeg"
+            let dataURL = "data:\(type);base64,\(data.base64EncodedString())"
+            self.deliverCardImage(token: token, dataURL: dataURL)
+        }.resume()
+    }
+
+    private func deliverCardImage(token: String, dataURL: String?) {
+        let payload: [String: Any] = ["token": token, "data": dataURL ?? ""]
+        guard let json = try? JSONSerialization.data(withJSONObject: payload),
+              let text = String(data: json, encoding: .utf8) else { return }
+        DispatchQueue.main.async {
+            self.webView.evaluateJavaScript(
+                "if(typeof window.__cardImageResult==='function')window.__cardImageResult(\(text));",
+                completionHandler: nil
+            )
         }
     }
 
