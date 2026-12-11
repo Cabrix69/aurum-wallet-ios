@@ -839,10 +839,33 @@ let cardImages = {};
 try { cardImages = JSON.parse(localStorage.getItem(IMG_KEY) || "{}") || {}; } catch (e) { cardImages = {}; }
 BASE.forEach(p => { if (cardImages[p.id]) p.image = cardImages[p.id]; });
 
+/* Una sola copia dell'immagine per carta, sempre nel deposito immagini.
+   Le copie rimaste nel file delle modifiche vengono spostate qui. */
+let baseImgMoved = false;
+BASE.forEach(p => {
+  const ov = baseOverrides[p.id];
+  if (!ov || typeof ov !== "object" || !("image" in ov)) return;
+  if (ov.image && !cardImages[p.id]) { cardImages[p.id] = ov.image; p.image = ov.image; }
+  delete ov.image;
+  baseImgMoved = true;
+});
+if (baseImgMoved) {
+  try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); } catch (e) {}
+  saveBaseOverrides();
+}
+
 function saveCardImages() {
   try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); } catch (e) {
     showError("Spazio esaurito sul dispositivo: usa una foto più piccola.");
   }
+}
+
+/* immagine di una carta base: una copia sola, così sopravvive alla riapertura */
+function storeBaseImage(id, image) {
+  if (image) cardImages[id] = image; else delete cardImages[id];
+  saveCardImages();
+  const ov = baseOverrides[id];
+  if (ov && typeof ov === "object" && "image" in ov) { delete ov.image; saveBaseOverrides(); }
 }
 
 /* ---------- wallet: carte con saldo ---------- */
@@ -2470,7 +2493,7 @@ form.addEventListener("submit", async e => {
     if (editing) {
       if (editIsBase) {
         const baseCard = BASE.find(x => x.id === editing.id);
-        if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; const __o = { ...p }; delete __o.wallet; baseOverrides[baseCard.id] = __o; saveBaseOverrides(); saveWallets(); }
+        if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; const __o = { ...p }; delete __o.wallet; baseOverrides[baseCard.id] = __o; saveBaseOverrides(); saveWallets(); storeBaseImage(baseCard.id, p.image); }
       } else {
         custom = custom.map(x => (x.id === editing.id ? p : x));
       }
@@ -2557,7 +2580,7 @@ form.addEventListener("submit", async e => {
   if (editing) {
     if (editIsBase) {
       const baseCard = BASE.find(x => x.id === editing.id);
-      if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; const __o = { ...p }; delete __o.wallet; baseOverrides[baseCard.id] = __o; saveBaseOverrides(); saveWallets(); }
+      if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; const __o = { ...p }; delete __o.wallet; baseOverrides[baseCard.id] = __o; saveBaseOverrides(); saveWallets(); storeBaseImage(baseCard.id, p.image); }
     } else {
       custom = custom.map(x => (x.id === editing.id ? p : x));
     }
@@ -3525,7 +3548,7 @@ sheetBody.addEventListener("click", e => {
     } else if (wd.dataset.wd === "imgdel") {
       p.image = null;
       if (p.custom) saveCustom();
-      else { delete cardImages[p.id]; saveCardImages(); }
+      else storeBaseImage(p.id, null);
       render(search.value);
       renderCard(p);
     } else if (wd.dataset.wd === "copy") {
@@ -3570,7 +3593,7 @@ cardImg.addEventListener("change", async () => {
   if (!p) return;
   p.image = data;
   if (p.custom) saveCustom();
-  else { cardImages[id] = data; saveCardImages(); }
+  else storeBaseImage(id, data);
   render(search.value);
   if (openId === id) renderCard(p);
 });
