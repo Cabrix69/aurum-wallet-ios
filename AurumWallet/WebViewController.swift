@@ -19,6 +19,12 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         return docs.appendingPathComponent("private-wallet-backup.json")
     }
 
+    /// Copia di sicurezza del backup creato dall'app precedente, prima che
+    /// il nuovo origen locale possa sovrascriverlo con dati vuoti.
+    private var migrationBackupFileURL: URL {
+        backupFileURL.deletingLastPathComponent().appendingPathComponent("private-wallet-backup-offline.json")
+    }
+
     override func loadView() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -76,6 +82,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         super.viewDidLoad()
         WebViewController.current = self
         UNUserNotificationCenter.current().delegate = self
+        prepareMigrationBackup()
         load()
     }
 
@@ -108,6 +115,27 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             self?.load()
         })
         present(alert, animated: true)
+    }
+
+    private func prepareMigrationBackup() {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: migrationBackupFileURL.path),
+              fm.fileExists(atPath: backupFileURL.path) else { return }
+        try? fm.copyItem(at: backupFileURL, to: migrationBackupFileURL)
+    }
+
+    private func restoreBackupJSON(preferMigration: Bool) -> String? {
+        let urls = preferMigration
+            ? [migrationBackupFileURL, backupFileURL]
+            : [backupFileURL, migrationBackupFileURL]
+        for url in urls {
+            guard let data = try? Data(contentsOf: url),
+                  let json = String(data: data, encoding: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data),
+                  object is [String: Any] else { continue }
+            return json
+        }
+        return nil
     }
 
     // MARK: - Permessi
@@ -317,11 +345,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             let mergedKey = "offlineBackupMerged"
             let alreadyMerged = UserDefaults.standard.bool(forKey: mergedKey)
             if alreadyMerged && count > 0 { return }
-            guard FileManager.default.fileExists(atPath: self.backupFileURL.path),
-                  let data = try? Data(contentsOf: self.backupFileURL),
-                  let json = String(data: data, encoding: .utf8),
-                  let object = try? JSONSerialization.jsonObject(with: data),
-                  object is [String: Any] else { return }
+            guard let json = self.restoreBackupJSON(preferMigration: !alreadyMerged) else { return }
             UserDefaults.standard.set(true, forKey: mergedKey)
             let escaped = json
                 .replacingOccurrences(of: "\\", with: "\\\\")
