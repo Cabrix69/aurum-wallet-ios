@@ -958,7 +958,7 @@ const ICON = {
 };
 
 function walletThumb(p) {
-  const image = rasterImageData(p.image);
+  const image = cardImageFor(p);
   const img = image ? ` style="background-image:url('${image}')"` : "";
   return `<article class="wpass"${img} tabindex="0" role="button" aria-label="Apri ${esc(p.title || p.org || "carta")}"></article>`;
 }
@@ -1040,7 +1040,7 @@ function cardFaces(p) {
   const holder = (p.holder || "").trim() || "—";
   const exp = (p.exp || "").trim();
   const cvv = (p.cvv || "").trim();
-  const image = rasterImageData(p.image);
+  const image = cardImageFor(p);
   const img = image ? ` style="background-image:url('${image}')"` : "";
   const backRows = [];
   if (full) backRows.push(`<div class="cc-row"><span>Numero</span><strong class="cc-full">${esc(full)}</strong></div>`);
@@ -1163,7 +1163,7 @@ function walletMarkup(p) {
 }
 
 function cardMarkup(p, big) {
-  const image = rasterImageData(p.image);
+  const image = cardImageFor(p);
   const keyCard = isKey(p);
   const cls = "pass" + (big ? " big" : "") + (image ? " has-img" : "") + (keyCard ? " key-card" : "");
   const style = image
@@ -1956,21 +1956,27 @@ window.__cardImageResult = function (result) {
   if (finish) finish(result.data);
 };
 
-async function cardArtAppliedImage(id) {
+async function downloadCardArtImage(id) {
   const nativeImage = await nativeCardArtImage(id);
   if (nativeImage) {
     try { return await readCardImageFromUrl(nativeImage, 1400); }
     catch (e) { return nativeImage; }
   }
   const proxied = cardArtImageUrl(id);
-  if (await cardArtImageLoads(proxied)) {
-    try { return await readCardImageFromUrl(proxied, 1400); }
-    catch (e) {}
-  }
+  try {
+    if (await cardArtImageLoads(proxied)) return await readCardImageFromUrl(proxied, 1400);
+  } catch (e) {}
   const direct = cardArtDownloadUrl(id);
   try { return await readCardImageFromUrl(direct, 1400); }
   catch (e) {}
-  if (await cardArtImageLoads(direct)) return direct;
+  return "";
+}
+
+async function cardArtAppliedImage(id) {
+  const image = await downloadCardArtImage(id);
+  if (image) return image;
+  const direct = cardArtDownloadUrl(id);
+  if (await preloadImage(direct)) return direct;
   throw new Error("cardart non raggiungibile");
 }
 
@@ -1982,35 +1988,95 @@ function remoteCardArtId(value) {
   return p ? p[1] : "";
 }
 
-/* Le immagini CardArt già salvate come link vengono copiate sul dispositivo:
-   così compaiono subito, anche senza rete. */
-async function hydrateCardImages() {
-  const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cardimage;
-  if (!bridge) return;
-  const jobs = [];
-  const add = (p, apply) => {
-    const id = remoteCardArtId(p.image);
-    if (id) jobs.push({ id, apply });
-  };
-  custom.forEach(p => add(p, data => { p.image = data; }));
-  BASE.forEach(p => add(p, data => { p.image = data; cardImages[p.id] = data; }));
-  if (!jobs.length) return;
-  let changed = false;
-  await Promise.all(jobs.map(async job => {
-    try {
-      const src = await nativeCardArtImage(job.id);
-      if (!src) return;
-      let data = src;
-      try { data = await readCardImageFromUrl(src, 1400); } catch (e) {}
-      job.apply(data);
-      changed = true;
-    } catch (e) {}
-  }));
-  if (!changed) return;
-  saveCustom();
-  saveCardImages();
-  if (!sheet.classList.contains("open") && !composer.classList.contains("open") && !paySheet.classList.contains("open")) {
-    render(search.value);
+const internetCardImages = new Map();
+const loadingCardImages = new Map();
+let cardImageSaveTimer = 0;
+
+function preloadImage(url) {
+  return new Promise(resolve => {
+    const img = new Image();
+    let done = false;
+    const timer = setTimeout(() => finish(false), 15000);
+    const finish = ok => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      img.onload = img.onerror = null;
+      resolve(ok);
+    };
+    img.onload = () => {
+      if (typeof img.decode === "function") img.decode().then(() => finish(true), () => finish(true));
+      else finish(true);
+    };
+    img.onerror = () => finish(false);
+    img.src = url;
+  });
+}
+
+/* Un'immagine presa da internet non finisce mai direttamente sulla carta:
+   prima si scarica tutta, poi si mostra. Niente strisce progressive. */
+function cardImageFor(p) {
+  const raw = typeof p.image === "string" ? p.image.trim() : "";
+  if (!raw) return "";
+  if (/^data:image\//i.test(raw)) return raw;
+  if (!remoteCardArtId(raw)) return "";
+  const cached = internetCardImages.get(raw);
+  if (cached) return cached;
+  embedCardArtImage(p, raw);
+  return "";
+}
+
+async function embedCardArtImage(p, raw) {
+  if (loadingCardImages.has(raw)) return loadingCardImages.get(raw);
+  const job = (async () => {
+    const id = remoteCardArtId(raw);
+    let data = "";
+    try { if (id) data = await downloadCardArtImage(id); } catch (e) {}
+    if (!data) {
+      if (!(await preloadImage(raw))) return;
+      data = raw;
+    }
+    internetCardImages.set(raw, data);
+    if (/^data:image\//i.test(data)) {
+      p.image = data;
+      if (p.custom) {
+        clearTimeout(cardImageSaveTimer);
+        cardImageSaveTimer = setTimeout(() => { saveCustom(); saveCardImages(); }, 250);
+      } else {
+        cardImages[p.id] = data;
+        clearTimeout(cardImageSaveTimer);
+        cardImageSaveTimer = setTimeout(() => { saveCustom(); saveCardImages(); }, 250);
+      }
+    }
+    paintCardImage(p.id, data);
+  })().finally(() => loadingCardImages.delete(raw));
+  loadingCardImages.set(raw, job);
+  return job;
+}
+
+function paintCardImage(id, image) {
+  if (!image) return;
+  const p = allPasses().find(x => x.id === id);
+  if (!p) return;
+  const keyCard = isKey(p);
+  const style = keyCard
+    ? `url('${image}')`
+    : `linear-gradient(150deg,rgba(0,0,0,.55),rgba(0,0,0,.87)),url('${image}')`;
+  list.querySelectorAll(`[data-open="${CSS.escape(id)}"]`).forEach(host => {
+    const card = host.firstElementChild;
+    if (!card) return;
+    card.style.backgroundImage = card.classList.contains("wpass") ? `url('${image}')` : style;
+    card.classList.add("has-img");
+  });
+  if (openId === id) {
+    const big = sheetBody.querySelector(".pass.big");
+    if (big) { big.style.backgroundImage = style; big.classList.add("has-img"); }
+    const front = sheetBody.querySelector(".card-face.cc-front");
+    if (front) { front.style.backgroundImage = `url('${image}')`; front.classList.add("has-img"); }
+  }
+  if (payCard === id) {
+    const pay = document.getElementById("payCard");
+    if (pay) pay.style.backgroundImage = `url('${image}')`;
   }
 }
 
@@ -2745,7 +2811,7 @@ function openPay(id) {
   paySheet.classList.remove("key");
   const heroCard = document.getElementById("payCard");
   const heroLabel = document.getElementById("payCardLabel");
-  const image = rasterImageData(p.image);
+  const image = cardImageFor(p);
   heroCard.style.backgroundImage = image ? `url('${image}')` : "";
   heroLabel.textContent = "";
   heroLabel.hidden = true;
@@ -2780,7 +2846,7 @@ function openAccess(id) {
   paySheet.classList.add("key");
   const heroCard = document.getElementById("payCard");
   const heroLabel = document.getElementById("payCardLabel");
-  const image = rasterImageData(p.image);
+  const image = cardImageFor(p);
   heroCard.style.backgroundImage = image ? `url('${image}')` : "";
   heroLabel.textContent = "";
   heroLabel.hidden = true;
@@ -4269,7 +4335,6 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 applyProfile();
 runRecurring(true);
 render("");
-hydrateCardImages();
 checkExpiry();
 loadRates();
 

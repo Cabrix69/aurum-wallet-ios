@@ -137,11 +137,23 @@ final class LocalWebServer {
             return
         }
 
-        var path = String(parts[1])
-        if let fragment = path.firstIndex(of: "#") { path = String(path[..<fragment]) }
-        if let query = path.firstIndex(of: "?") { path = String(path[..<query]) }
-        path = path.removingPercentEncoding ?? path
+        var targetPath = String(parts[1])
+        if let fragment = targetPath.firstIndex(of: "#") { targetPath = String(targetPath[..<fragment]) }
+        let rawTarget = targetPath
+        if let query = targetPath.firstIndex(of: "?") { targetPath = String(targetPath[..<query]) }
+        var path = targetPath.removingPercentEncoding ?? targetPath
         if path == "/" { path = "/index.html" }
+
+        if path == "/api/cardart-image" {
+            let id = URLComponents(string: "http://127.0.0.1" + rawTarget)?
+                .queryItems?.first(where: { $0.name == "id" })?.value ?? ""
+            guard id.range(of: "^[A-Za-z0-9]{1,64}$", options: .regularExpression) != nil else {
+                sendError(connection, status: "400 Bad Request", text: "Richiesta non valida")
+                return
+            }
+            proxyCardImage(connection, id: id, headOnly: method == "HEAD")
+            return
+        }
 
         let root = rootURL.standardizedFileURL
         let relative = path.hasPrefix("/") ? String(path.dropFirst()) : path
@@ -218,6 +230,45 @@ final class LocalWebServer {
         var response = Data(headers.utf8)
         if method == "GET" { response.append(fileData) }
         send(connection, response: response)
+    }
+
+    /// Scarica l'immagine CardArt e la serve dalla stessa origine dell'app:
+    /// la pagina può copiarla sul dispositivo senza problemi di CORS.
+    private func proxyCardImage(_ connection: NWConnection, id: String, headOnly: Bool) {
+        guard let url = URL(string: "https://cardart.cc/c/\(id)/download") else {
+            sendError(connection, status: "502 Bad Gateway", text: "Immagine non disponibile")
+            return
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        request.setValue("PrivateWallet/1.7", forHTTPHeaderField: "User-Agent")
+        request.setValue("image/*", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+            guard let self = self else { connection.cancel(); return }
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            let mime = http?.mimeType ?? "image/jpeg"
+            guard status >= 200, status < 300,
+                  let data = data, !data.isEmpty, data.count <= 12 * 1024 * 1024 else {
+                self.sendError(connection, status: "502 Bad Gateway", text: "Immagine non disponibile")
+                return
+            }
+            let type = mime.hasPrefix("image/") ? mime : "image/jpeg"
+            let headers = [
+                "HTTP/1.1 200 OK",
+                "Content-Type: \(type)",
+                "Content-Length: \(data.count)",
+                "Cache-Control: no-store",
+                "Access-Control-Allow-Origin: *",
+                "X-Content-Type-Options: nosniff",
+                "Connection: close",
+                "",
+                ""
+            ].joined(separator: "\r\n")
+            var body = Data(headers.utf8)
+            if !headOnly { body.append(data) }
+            connection.send(content: body, completion: .contentProcessed { _ in connection.cancel() })
+        }.resume()
     }
 
     private func sendError(_ connection: NWConnection, status: String, text: String) {
