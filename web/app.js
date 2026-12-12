@@ -3277,6 +3277,14 @@ let tiltDenied = false;
 let tiltEventSeen = false;
 let tiltSince = 0;
 let tiltArmedAt = 0;
+let tiltBaseBeta = null;
+let tiltBaseGamma = null;
+let tiltConfirmTimer = 0;
+
+function clearTiltConfirm() {
+  clearTimeout(tiltConfirmTimer);
+  tiltConfirmTimer = 0;
+}
 
 const TILT_KEY = "private.tilt.v1";
 
@@ -3342,13 +3350,19 @@ function attachTiltListener() {
 /* a ogni apertura si azzera solo il gesto, non il sensore */
 function armTiltGesture() {
   tiltSince = 0;
-  /* lascia finire l'apertura della scheda: i primi movimenti non contano */
+  /* l'inclinazione di partenza si registra dopo l'apertura della scheda */
+  tiltBaseBeta = null;
+  tiltBaseGamma = null;
+  clearTiltConfirm();
   tiltArmedAt = Date.now() + 500;
 }
 
 function disarmTilt() {
   /* il listener resta attivo: onTilt ignora gli eventi a scheda chiusa */
   tiltSince = 0;
+  tiltBaseBeta = null;
+  tiltBaseGamma = null;
+  clearTiltConfirm();
   tiltArmedAt = 0;
 }
 
@@ -3362,19 +3376,29 @@ function onTilt(e) {
   if (typeof e.beta !== "number" || e.beta === null) return;
   const beta = e.beta;
   if (!Number.isFinite(beta)) return;
-  /* inclinazione laterale: la carta deve restare dritta */
-  const gamma = typeof e.gamma === "number" ? Math.abs(e.gamma) : 0;
+  const gamma = typeof e.gamma === "number" && Number.isFinite(e.gamma) ? e.gamma : 0;
   const now = Date.now();
   if (now < tiltArmedAt) return;
-  /* paga solo con il telefono quasi orizzontale, come appoggiato al POS:
-     beta vicino a 0 (schermo in su) e nessuna inclinazione laterale */
-  const down = Math.abs(beta) <= 35 && gamma <= 30;
-  if (!down) { tiltSince = 0; return; }
-  if (!tiltSince) { tiltSince = now; return; }
-  if (now - tiltSince < 400) return;
-  tiltSince = 0;
-  tiltArmedAt = now + 1200;
-  confirmPay();
+
+  /* ricorda l'inclinazione di partenza: il telefono fermo non deve pagare */
+  if (tiltBaseBeta === null) {
+    tiltBaseBeta = beta;
+    tiltBaseGamma = gamma;
+    return;
+  }
+  /* conta solo l'inclinazione verso il basso: il bordo alto scende di 30 gradi */
+  const tiltedDown = (tiltBaseBeta - beta) >= 30;
+  if (!tiltedDown) { clearTiltConfirm(); return; }
+  /* resta inclinato per un attimo: allora paga */
+  if (tiltConfirmTimer) return;
+  tiltConfirmTimer = setTimeout(() => {
+    tiltConfirmTimer = 0;
+    if (!paySheet.classList.contains("open") || payBusy) return;
+    tiltBaseBeta = null;
+    tiltBaseGamma = null;
+    tiltArmedAt = Date.now() + 1200;
+    confirmPay();
+  }, 350);
 }
 
 /* ---------- piega orizzontale della carta aperta ---------- */
