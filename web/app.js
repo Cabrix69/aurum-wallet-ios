@@ -18,7 +18,7 @@ function saveDeletedBase() { try { localStorage.setItem(DELETED_BASE_KEY, JSON.s
 const BASE_OVERRIDES_KEY = "private.baseoverrides.v1";
 let baseOverrides = {};
 try { baseOverrides = JSON.parse(localStorage.getItem(BASE_OVERRIDES_KEY) || "{}") || {}; } catch (e) { baseOverrides = {}; }
-function saveBaseOverrides() { try { localStorage.setItem(BASE_OVERRIDES_KEY, JSON.stringify(baseOverrides)); } catch (e) {} try { if (typeof window.__pwDump === "function") window.__pwDump(); } catch (e) {} }
+function saveBaseOverrides() { try { localStorage.setItem(BASE_OVERRIDES_KEY, JSON.stringify(baseOverrides)); } catch (e) {} }
 
 const STORE = "private.custom.v1";
 
@@ -308,7 +308,7 @@ const CARDART_CATALOG = [
 
 function rasterImageData(value) {
   const src = typeof value === "string" ? value.trim() : "";
-  if (/^data:image\/(?:jpeg|png|gif|webp);base64,/i.test(src)) return src;
+  if (/^data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(src)) return src;
   if (/^https:\/\/cardart\.cc\/c\/[A-Za-z0-9]+\/download$/i.test(src)) return src;
   if (/^\/api\/cardart-image\?id=[A-Za-z0-9]+$/i.test(src)) return src;
   return "";
@@ -335,9 +335,8 @@ function saveCustom() {
     localStorage.setItem(STORE, JSON.stringify(custom));
     saveWallets();
   } catch (e) {
-    showError("Spazio esaurito sul dispositivo: rimuovi una tessera con immagine e riprova.");
+    showError("Memoria dell'app piena: rimuovi una tessera con immagine e riprova.");
   }
-  try { if (typeof window.__pwDump === "function") window.__pwDump(); } catch (e) {}
 }
 
 const ORDER_KEY = "private.order.v1";
@@ -445,7 +444,7 @@ function cfgOf(id) {
 
 function saveCfg() {
   try { localStorage.setItem(CFG_KEY, JSON.stringify(cardCfg)); }
-  catch (e) { showError("Spazio esaurito sul dispositivo."); }
+  catch (e) { showError("Memoria dell'app piena."); }
 }
 
 const isFrozen = p => !!cfgOf(p).frozen;
@@ -455,7 +454,7 @@ let contacts = [];
 try { contacts = JSON.parse(localStorage.getItem(BOOK_KEY) || "[]") || []; } catch (e) { contacts = []; }
 function saveContacts() { try { localStorage.setItem(BOOK_KEY, JSON.stringify(contacts)); } catch (e) {} }
 
-/* I messaggi brevi in basso sono stati rimossi: restano gli errori nel form. */
+/* niente banner in basso: i messaggi restano dentro i moduli */
 function toast() {}
 
 
@@ -747,20 +746,13 @@ function clearError() {
   if (box) box.hidden = true;
 }
 
-const qrCache = new Map();
-
 function makeQR(text) {
-  const key = String(text == null ? "" : text);
-  if (qrCache.has(key)) return qrCache.get(key);
   try {
     if (typeof qrcode !== "function") return null;
     const qr = qrcode(0, "M");
-    qr.addData(key);
+    qr.addData(text);
     qr.make();
-    const out = qr.createDataURL(8, 0);
-    if (qrCache.size >= 48) qrCache.delete(qrCache.keys().next().value);
-    qrCache.set(key, out);
-    return out;
+    return qr.createDataURL(8, 0);
   } catch (e) {
     return null;
   }
@@ -838,39 +830,12 @@ function readCardImage(file, max) {
 const IMG_KEY = "private.cardimg.v1";
 let cardImages = {};
 try { cardImages = JSON.parse(localStorage.getItem(IMG_KEY) || "{}") || {}; } catch (e) { cardImages = {}; }
-/* L'immagine può stare in due posti: il deposito immagini e il file delle modifiche.
-   Se ne manca una, la copiamo dall'altra, così non si perde. */
-BASE.forEach(p => {
-  const ov = baseOverrides[p.id];
-  const hasOv = !!(ov && typeof ov === "object" && ov.image);
-  const hasCi = !!cardImages[p.id];
-  if (hasOv && !hasCi) { cardImages[p.id] = ov.image; }
-  if (hasCi && !hasOv) { if (!ov) baseOverrides[p.id] = {}; baseOverrides[p.id].image = cardImages[p.id]; }
-});
-/* il file delle modifiche ha la precedenza, se presente */
-BASE.forEach(p => {
-  const ov = baseOverrides[p.id];
-  if (ov && typeof ov === "object" && ov.image) p.image = ov.image;
-  else if (cardImages[p.id]) p.image = cardImages[p.id];
-});
-try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); } catch (e) {}
-saveBaseOverrides();
+BASE.forEach(p => { if (cardImages[p.id]) p.image = cardImages[p.id]; });
 
 function saveCardImages() {
   try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); } catch (e) {
-    showError("Spazio esaurito sul dispositivo: usa una foto più piccola.");
+    showError("Memoria dell'app piena: usa una foto più piccola.");
   }
-  try { if (typeof window.__pwDump === "function") window.__pwDump(); } catch (e) {}
-}
-
-/* immagine di una carta base: la salviamo in entrambi i posti, così non si perde */
-function storeBaseImage(id, image) {
-  if (image) { cardImages[id] = image; if (!baseOverrides[id]) baseOverrides[id] = {}; baseOverrides[id].image = image; }
-  else { delete cardImages[id]; if (baseOverrides[id]) delete baseOverrides[id].image; }
-  saveCardImages();
-  saveBaseOverrides();
-  /* manda subito il dump al file di backup nativo, così non si perde */
-  try { if (typeof window.__pwDump === "function") window.__pwDump(); } catch (e) {}
 }
 
 /* ---------- wallet: carte con saldo ---------- */
@@ -975,7 +940,7 @@ const ICON = {
 };
 
 function walletThumb(p) {
-  const image = cardImageFor(p);
+  const image = rasterImageData(p.image);
   const img = image ? ` style="background-image:url('${image}')"` : "";
   return `<article class="wpass"${img} tabindex="0" role="button" aria-label="Apri ${esc(p.title || p.org || "carta")}"></article>`;
 }
@@ -985,9 +950,7 @@ function txRow(t) {
   const cat = t.cat ? `<em class="txcat">${esc(t.cat)}</em>` : "";
   const receiptUrl = rasterImageData(t.receipt);
   const receipt = receiptUrl ? `<div class="txreceipt"><img src="${receiptUrl}" alt="Ricevuta del movimento"></div>` : "";
-  const full = txFull(t.date);
-  const q = [t.title, t.note, t.ext, t.cat, full, euro(t.amount)].filter(Boolean).join(" ").toLowerCase();
-  return `<div class="txitem" data-q="${esc(q)}">
+  return `<div class="txitem">
     <div class="txaction"><button type="button" data-txdel="${esc(t.id)}">Rimuovi</button></div>
     <div class="txswipe">
       <button class="txrow" type="button" data-tx="${esc(t.id)}" aria-expanded="false">
@@ -997,7 +960,7 @@ function txRow(t) {
         <span class="txchev" aria-hidden="true">›</span>
       </button>
       <div class="txdetail" hidden>
-        <span>${full}</span>
+        <span>${txFull(t.date)}</span>
         ${t.note && t.note !== t.title ? `<span>${esc(t.note)}</span>` : ""}
         ${t.ext ? `<span>${esc(t.ext)}</span>` : ""}
         ${receipt}
@@ -1057,7 +1020,7 @@ function cardFaces(p) {
   const holder = (p.holder || "").trim() || "—";
   const exp = (p.exp || "").trim();
   const cvv = (p.cvv || "").trim();
-  const image = cardImageFor(p);
+  const image = rasterImageData(p.image);
   const img = image ? ` style="background-image:url('${image}')"` : "";
   const backRows = [];
   if (full) backRows.push(`<div class="cc-row"><span>Numero</span><strong class="cc-full">${esc(full)}</strong></div>`);
@@ -1180,7 +1143,7 @@ function walletMarkup(p) {
 }
 
 function cardMarkup(p, big) {
-  const image = cardImageFor(p);
+  const image = rasterImageData(p.image);
   const keyCard = isKey(p);
   const cls = "pass" + (big ? " big" : "") + (image ? " has-img" : "") + (keyCard ? " key-card" : "");
   const style = image
@@ -1199,37 +1162,19 @@ function cardMarkup(p, big) {
   </article>`;
 }
 
-function cardSearchText(p) {
-  const rows = (p.rows || []).flat().map(String);
-  return [p.title, p.org, p.line, p.holder, p.meta, p.tag, p.code].concat(rows)
-    .join(" ").toLowerCase();
-}
-
-/* il filtro non ricostruisce le carte: mostra o nasconde quelle già presenti */
-function applyListFilter(filter) {
-  const q = (filter || "").trim().toLowerCase();
-  let shown = 0;
-  let first = true;
-  list.querySelectorAll(":scope > [data-open]").forEach(host => {
-    const ok = (cardFilter === "all" || host.dataset.kind === cardFilter) &&
-      (!q || (host.dataset.search || "").includes(q));
-    host.hidden = !ok;
-    host.classList.toggle("first-visible", ok && first);
-    host.classList.toggle("stacked", ok && !first);
-    if (ok) { first = false; shown++; }
-  });
-  empty.textContent = q ? "Nessuna tessera corrisponde alla ricerca." : (FILTER_EMPTY[cardFilter] || FILTER_EMPTY.all);
-  empty.hidden = shown > 0;
-  return shown;
-}
-
 function render(filter) {
-  const all = allPasses();
-  list.innerHTML = all.map((p, i) => {
-    const kind = kindOf(p);
-    return `<div data-open="${esc(p.id)}" data-kind="${esc(kind)}" data-search="${esc(cardSearchText(p))}" style="z-index:${i + 1}">${isWallet(p) ? walletThumb(p) : cardMarkup(p, false)}</div>`;
-  }).join("");
-  applyListFilter(filter);
+  const q = (filter || "").trim().toLowerCase();
+  const shown = allPasses().filter(p => {
+    if (cardFilter !== "all" && kindOf(p) !== cardFilter) return false;
+    if (!q) return true;
+    const rows = (p.rows || []).flat().map(String);
+    return [p.title, p.org, p.line, p.holder, p.meta, p.tag, p.code].concat(rows)
+      .join(" ").toLowerCase().includes(q);
+  });
+
+  list.innerHTML = shown.map((p, i) => `<div data-open="${esc(p.id)}" style="z-index:${i + 1}">${isWallet(p) ? walletThumb(p) : cardMarkup(p, false)}</div>`).join("");
+  empty.textContent = q ? "Nessuna tessera corrisponde alla ricerca." : (FILTER_EMPTY[cardFilter] || FILTER_EMPTY.all);
+  empty.hidden = shown.length > 0;
   syncCardsToNative();
 }
 
@@ -1297,9 +1242,7 @@ function flyCardOut(card, srcEl) {
   /* quanto la carta che sta davanti copre questo posto nella pila:
      nell'ultimo tratto la carta rientrante si taglia lì, così sparisce sotto */
   const host = srcEl.closest("[data-open]");
-  let next = host && host.nextElementSibling;
-  while (next && next.hidden) next = next.nextElementSibling;
-  const nextBox = next ? next.getBoundingClientRect() : null;
+  const nextBox = host && host.nextElementSibling ? host.nextElementSibling.getBoundingClientRect() : null;
   const cover = nextBox && b.height
     ? Math.max(0, Math.min(92, ((b.bottom - nextBox.top) / b.height) * 100))
     : 0;
@@ -1617,7 +1560,7 @@ function dropPile() {
 }
 
 list.addEventListener("touchstart", e => {
-  if (e.touches.length !== 1 || search.value.trim() || cardFilter !== "all") return;
+  if (e.touches.length !== 1 || search.value.trim()) return;
   const host = e.target.closest("[data-open]");
   if (!host) return;
   const t = e.touches[0];
@@ -1974,27 +1917,21 @@ window.__cardImageResult = function (result) {
   if (finish) finish(result.data);
 };
 
-async function downloadCardArtImage(id) {
+async function cardArtAppliedImage(id) {
   const nativeImage = await nativeCardArtImage(id);
   if (nativeImage) {
     try { return await readCardImageFromUrl(nativeImage, 1400); }
     catch (e) { return nativeImage; }
   }
   const proxied = cardArtImageUrl(id);
-  try {
-    if (await cardArtImageLoads(proxied)) return await readCardImageFromUrl(proxied, 1400);
-  } catch (e) {}
+  if (await cardArtImageLoads(proxied)) {
+    try { return await readCardImageFromUrl(proxied, 1400); }
+    catch (e) {}
+  }
   const direct = cardArtDownloadUrl(id);
   try { return await readCardImageFromUrl(direct, 1400); }
   catch (e) {}
-  return "";
-}
-
-async function cardArtAppliedImage(id) {
-  const image = await downloadCardArtImage(id);
-  if (image) return image;
-  const direct = cardArtDownloadUrl(id);
-  if (await preloadImage(direct)) return direct;
+  if (await cardArtImageLoads(direct)) return direct;
   throw new Error("cardart non raggiungibile");
 }
 
@@ -2006,101 +1943,35 @@ function remoteCardArtId(value) {
   return p ? p[1] : "";
 }
 
-const internetCardImages = new Map();
-const loadingCardImages = new Map();
-let cardImageSaveTimer = 0;
-
-function preloadImage(url) {
-  return new Promise(resolve => {
-    const img = new Image();
-    let done = false;
-    const timer = setTimeout(() => finish(false), 15000);
-    const finish = ok => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      img.onload = img.onerror = null;
-      resolve(ok);
-    };
-    img.onload = () => {
-      if (typeof img.decode === "function") img.decode().then(() => finish(true), () => finish(true));
-      else finish(true);
-    };
-    img.onerror = () => finish(false);
-    img.src = url;
-  });
-}
-
-/* Un'immagine presa da internet non finisce mai direttamente sulla carta:
-   prima si scarica tutta, poi si mostra. Niente strisce progressive. */
-function cardImageFor(p) {
-  const raw = typeof p.image === "string" ? p.image.trim() : "";
-  if (!raw) return "";
-  if (/^data:image\//i.test(raw)) return raw;
-  if (!remoteCardArtId(raw)) return "";
-  const cached = internetCardImages.get(raw);
-  if (cached) return cached;
-  embedCardArtImage(p, raw);
-  return "";
-}
-
-async function embedCardArtImage(p, raw) {
-  if (loadingCardImages.has(raw)) return loadingCardImages.get(raw);
-  const job = (async () => {
-    const id = remoteCardArtId(raw);
-    const direct = preloadImage(raw).then(ok => ok ? raw : "");
-    const native = id ? downloadCardArtImage(id).catch(() => "") : Promise.resolve("");
-    const persist = data => {
-      internetCardImages.set(raw, data);
-      if (!/^data:image\//i.test(data)) return;
-      p.image = data;
-      if (p.custom) {
-        clearTimeout(cardImageSaveTimer);
-        cardImageSaveTimer = setTimeout(() => { saveCustom(); saveCardImages(); }, 250);
-      } else {
-        cardImages[p.id] = data;
-        clearTimeout(cardImageSaveTimer);
-        cardImageSaveTimer = setTimeout(() => { saveCustom(); saveCardImages(); }, 250);
-      }
-    };
-    // Il download diretto e il bridge nativo partono insieme. Vince il primo
-    // che ha l'immagine intera: la carta non resta vuota ad aspettare il bridge.
-    let data = await Promise.race([native, direct]);
-    if (!data) data = (await native) || (await direct);
-    if (!data) return;
-    persist(data);
-    paintCardImage(p.id, data);
-    if (data === raw && id) {
-      native.then(value => { if (value) persist(value); });
-    }
-  })().finally(() => loadingCardImages.delete(raw));
-  loadingCardImages.set(raw, job);
-  return job;
-}
-
-function paintCardImage(id, image) {
-  if (!image) return;
-  const p = allPasses().find(x => x.id === id);
-  if (!p) return;
-  const keyCard = isKey(p);
-  const style = keyCard
-    ? `url('${image}')`
-    : `linear-gradient(150deg,rgba(0,0,0,.55),rgba(0,0,0,.87)),url('${image}')`;
-  list.querySelectorAll(`[data-open="${CSS.escape(id)}"]`).forEach(host => {
-    const card = host.firstElementChild;
-    if (!card) return;
-    card.style.backgroundImage = card.classList.contains("wpass") ? `url('${image}')` : style;
-    card.classList.add("has-img");
-  });
-  if (openId === id) {
-    const big = sheetBody.querySelector(".pass.big");
-    if (big) { big.style.backgroundImage = style; big.classList.add("has-img"); }
-    const front = sheetBody.querySelector(".card-face.cc-front");
-    if (front) { front.style.backgroundImage = `url('${image}')`; front.classList.add("has-img"); }
-  }
-  if (payCard === id) {
-    const pay = document.getElementById("payCard");
-    if (pay) pay.style.backgroundImage = `url('${image}')`;
+/* Le immagini CardArt già salvate come link vengono copiate sul dispositivo:
+   così compaiono subito, anche senza rete. */
+async function hydrateCardImages() {
+  const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cardimage;
+  if (!bridge) return;
+  const jobs = [];
+  const add = (p, apply) => {
+    const id = remoteCardArtId(p.image);
+    if (id) jobs.push({ id, apply });
+  };
+  custom.forEach(p => add(p, data => { p.image = data; }));
+  BASE.forEach(p => add(p, data => { p.image = data; cardImages[p.id] = data; }));
+  if (!jobs.length) return;
+  let changed = false;
+  await Promise.all(jobs.map(async job => {
+    try {
+      const src = await nativeCardArtImage(job.id);
+      if (!src) return;
+      let data = src;
+      try { data = await readCardImageFromUrl(src, 1400); } catch (e) {}
+      job.apply(data);
+      changed = true;
+    } catch (e) {}
+  }));
+  if (!changed) return;
+  saveCustom();
+  saveCardImages();
+  if (!sheet.classList.contains("open") && !composer.classList.contains("open") && !paySheet.classList.contains("open")) {
+    render(search.value);
   }
 }
 
@@ -2498,7 +2369,7 @@ form.addEventListener("submit", async e => {
     if (editing) {
       if (editIsBase) {
         const baseCard = BASE.find(x => x.id === editing.id);
-        if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; const __o = { ...p }; delete __o.wallet; baseOverrides[baseCard.id] = __o; saveBaseOverrides(); saveWallets(); storeBaseImage(baseCard.id, p.image); }
+        if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; const __o = { ...p }; delete __o.wallet; baseOverrides[baseCard.id] = __o; saveBaseOverrides(); saveWallets(); }
       } else {
         custom = custom.map(x => (x.id === editing.id ? p : x));
       }
@@ -2585,7 +2456,7 @@ form.addEventListener("submit", async e => {
   if (editing) {
     if (editIsBase) {
       const baseCard = BASE.find(x => x.id === editing.id);
-      if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; const __o = { ...p }; delete __o.wallet; baseOverrides[baseCard.id] = __o; saveBaseOverrides(); saveWallets(); storeBaseImage(baseCard.id, p.image); }
+      if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; const __o = { ...p }; delete __o.wallet; baseOverrides[baseCard.id] = __o; saveBaseOverrides(); saveWallets(); }
     } else {
       custom = custom.map(x => (x.id === editing.id ? p : x));
     }
@@ -2607,7 +2478,7 @@ document.addEventListener("keydown", e => {
   else if (sheet.classList.contains("open")) closePass();
 });
 
-search.addEventListener("input", () => applyListFilter(search.value));
+search.addEventListener("input", () => render(search.value));
 
 function setSectionMenu(open) {
   if (!sectionMenu || !sectionBtn || !sectionPop) return;
@@ -2625,7 +2496,7 @@ function chooseSection(btn) {
   });
   if (sectionLabel) sectionLabel.textContent = FILTER_LABELS[cardFilter] || FILTER_LABELS.all;
   if (cardsScroll) cardsScroll.scrollTop = 0;
-  applyListFilter(search.value);
+  render(search.value);
   setSectionMenu(false);
 }
 
@@ -2835,7 +2706,7 @@ function openPay(id) {
   paySheet.classList.remove("key");
   const heroCard = document.getElementById("payCard");
   const heroLabel = document.getElementById("payCardLabel");
-  const image = cardImageFor(p);
+  const image = rasterImageData(p.image);
   heroCard.style.backgroundImage = image ? `url('${image}')` : "";
   heroLabel.textContent = "";
   heroLabel.hidden = true;
@@ -2870,7 +2741,7 @@ function openAccess(id) {
   paySheet.classList.add("key");
   const heroCard = document.getElementById("payCard");
   const heroLabel = document.getElementById("payCardLabel");
-  const image = cardImageFor(p);
+  const image = rasterImageData(p.image);
   heroCard.style.backgroundImage = image ? `url('${image}')` : "";
   heroLabel.textContent = "";
   heroLabel.hidden = true;
@@ -3018,16 +2889,11 @@ function showPayCardPicker() {
   document.body.appendChild(overlay);
 }
 
-let nativeCardsJson = "";
-
 function syncCardsToNative() {
   try {
     const cards = allPasses().filter(p => isWallet(p)).map(p => ({ id: p.id, title: p.title || "Carta" }));
-    const json = JSON.stringify(cards);
-    if (json === nativeCardsJson) return;
-    nativeCardsJson = json;
     if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cards) {
-      window.webkit.messageHandlers.cards.postMessage(json);
+      window.webkit.messageHandlers.cards.postMessage(JSON.stringify(cards));
     }
   } catch (e) {}
 }
@@ -3259,12 +3125,12 @@ payNfc.addEventListener("click", () => {
 
 /* ---------- pagamento contactless ---------- */
 let tiltListening = false;
-let tiltAsking = false;
+let tiltAsked = false;
 let tiltActive = false;
+let tiltDenied = false;
 let tiltEventSeen = false;
 let tiltSince = 0;
 let tiltArmedAt = 0;
-let tiltGestureAt = 0;
 
 const TILT_KEY = "private.tilt.v1";
 
@@ -3278,45 +3144,39 @@ function saveTiltState(state) {
   try { localStorage.setItem(TILT_KEY, state); } catch (err) {}
 }
 
-/* iOS accetta la richiesta solo dentro un tocco reale. La chiamata che
-   l'app fa all'avvio della pagina non vale, e può far bloccare il sensore:
-   qui viene ignorata e il permesso si richiede al primo tocco. */
 function primeTilt() {
-  if (tiltActive || tiltAsking) return;
+  if (tiltActive || tiltAsked || tiltDenied) return;
   if (typeof window.DeviceOrientationEvent === "undefined") return;
-  if (!tiltGestureAt || Date.now() - tiltGestureAt > 1500) return;
   const DOE = window.DeviceOrientationEvent;
+  /* iOS: la richiesta va fatta dentro un gesto. Se il permesso è ancora ricordato,
+     iOS risponde "granted" senza mostrare nulla; se lo ha dimenticato, chiede una volta. */
   if (typeof DOE.requestPermission !== "function") {
     tiltActive = true;
     attachTiltListener();
     return;
   }
-  tiltAsking = true;
+  tiltAsked = true;
   let ask;
-  try { ask = DOE.requestPermission(); } catch (err) { tiltAsking = false; return; }
-  const timer = setTimeout(() => { tiltAsking = false; }, 8000);
+  try { ask = DOE.requestPermission(); } catch (err) { tiltDenied = true; return; }
   Promise.resolve(ask).then(res => {
-    clearTimeout(timer);
-    tiltAsking = false;
-    if (res !== "granted") return;
-    tiltActive = true;
-    saveTiltState("granted");
-    attachTiltListener();
-    if (paySheet.classList.contains("open")) armTiltGesture();
-  }).catch(() => { clearTimeout(timer); tiltAsking = false; });
+    if (res === "granted") {
+      tiltActive = true;
+      saveTiltState("granted");
+      attachTiltListener();
+      if (paySheet.classList.contains("open")) armTiltGesture();
+    } else {
+      tiltDenied = true;
+    }
+  }).catch(() => { tiltDenied = true; });
 }
 
 /* il primo gesto sulla pagina riaggancia il sensore, senza testi visibili */
 ["pointerdown", "touchstart", "click"].forEach(type => {
-  document.addEventListener(type, () => {
-    tiltGestureAt = Date.now();
-    primeTilt();
-  }, { capture: true, once: true, passive: true });
+  document.addEventListener(type, primeTilt, { capture: true, once: true, passive: true });
 });
 
 function armTilt() {
   if (typeof window.DeviceOrientationEvent === "undefined") return;
-  tiltGestureAt = Date.now();
   if (tiltActive || tiltEventSeen) {
     tiltActive = true;
     attachTiltListener();
@@ -3553,7 +3413,7 @@ sheetBody.addEventListener("click", e => {
     } else if (wd.dataset.wd === "imgdel") {
       p.image = null;
       if (p.custom) saveCustom();
-      else storeBaseImage(p.id, null);
+      else { delete cardImages[p.id]; saveCardImages(); }
       render(search.value);
       renderCard(p);
     } else if (wd.dataset.wd === "copy") {
@@ -3598,7 +3458,7 @@ cardImg.addEventListener("change", async () => {
   if (!p) return;
   p.image = data;
   if (p.custom) saveCustom();
-  else storeBaseImage(id, data);
+  else { cardImages[id] = data; saveCardImages(); }
   render(search.value);
   if (openId === id) renderCard(p);
 });
@@ -3630,7 +3490,7 @@ txFile.addEventListener("change", () => {
     t.receipt = c.toDataURL("image/jpeg", 0.72);
     try { localStorage.setItem(STORE, JSON.stringify(custom)); saveWallets(); } catch (err) {
       t.receipt = null;
-      showError("Foto troppo grande per lo spazio disponibile.");
+      showError("Foto troppo grande per la memoria dell'app.");
     }
     renderCard(p);
   };
@@ -4028,7 +3888,7 @@ function filterTxDom() {
   const q = txQuery.trim().toLowerCase();
   const items = sheetBody.querySelectorAll(".txitem");
   items.forEach(item => {
-    item.hidden = !!q && !(item.dataset.q || "").includes(q);
+    item.hidden = !!q && !item.textContent.toLowerCase().includes(q);
   });
   sheetBody.querySelectorAll(".wmonth").forEach(m => {
     m.hidden = !Array.from(m.querySelectorAll(".txitem")).some(i => !i.hidden);
@@ -4296,7 +4156,7 @@ document.getElementById("s_import").addEventListener("change", async e => {
     location.reload();
   } catch (err) {
     msg(out, err && err.name === "QuotaExceededError"
-      ? "Spazio insufficiente per il backup; i dati attuali sono stati mantenuti."
+      ? "Memoria dell'app insufficiente per il backup; i dati attuali sono stati mantenuti."
       : "File non valido: scegli un backup di PRIVATE HOUSE.");
   }
 });
@@ -4365,6 +4225,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 applyProfile();
 runRecurring(true);
 render("");
+hydrateCardImages();
 checkExpiry();
 loadRates();
 
