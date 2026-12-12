@@ -617,3 +617,10 @@ button:focus-visible,.brand:focus-visible,.cc-front:focus-visible{
   background:radial-gradient(55% 55% at var(--mx,50%) var(--my,24%),rgba(255,255,255,.16),rgba(255,255,255,0) 72%);
   mix-blend-mode:screen;opacity:.8;
 }
+
+
+/* ---------- filtri rapidi CardArt ---------- */
+.cardart-chips{display:flex;gap:6px;overflow-x:auto;margin:0 0 4px;padding:0 0 2px;scrollbar-width:none}
+.cardart-chips::-webkit-scrollbar{display:none}
+.cardart-chips button{flex:0 0 auto;border:0;border-radius:100px;padding:7px 11px;background:rgba(255,255,255,.08);color:#E7E3DA;font-family:inherit;font-size:12px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cardart-chips button:active{background:rgba(255,255,255,.16)}

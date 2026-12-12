@@ -59,6 +59,8 @@
       <input id="q" type="search" placeholder="Cerca tessere, dati, seriali" autocomplete="off" spellcheck="false">
     </label>
 
+    <section class="tx-search" id="txSearch" hidden aria-label="Movimenti trovati"></section>
+
     <div class="cards-scroll" id="cardsScroll">
       <section class="list" id="list" aria-label="Tessere"></section>
       <p class="empty" id="empty" hidden>Nessuna tessera corrisponde alla ricerca.</p>
@@ -143,6 +145,16 @@
         <div class="cardart-search">
           <input id="c_cardartQ" type="text" placeholder="Cerca design o incolla link CardArt" autocomplete="off">
         </div>
+        <div class="cardart-chips" data-for="c_cardartQ">
+          <button type="button" data-cardart-chip="Visa">Visa</button>
+          <button type="button" data-cardart-chip="Mastercard">Mastercard</button>
+          <button type="button" data-cardart-chip="Amex">Amex</button>
+          <button type="button" data-cardart-chip="Revolut">Revolut</button>
+          <button type="button" data-cardart-chip="UniCredit">UniCredit</button>
+          <button type="button" data-cardart-chip="Intesa">Intesa</button>
+          <button type="button" data-cardart-chip="Fineco">Fineco</button>
+          <button type="button" data-cardart-chip="N26">N26</button>
+        </div>
         <div class="cardart-results" id="c_cardartR" hidden></div>
         <p class="hint cardart-more"><a href="https://cardart.cc/explore" target="_blank" rel="noopener noreferrer">Apri CardArt per cercare</a></p>
         <button type="button" class="danger" id="c_imgDel" hidden>Rimuovi immagine</button>
@@ -160,6 +172,16 @@
         <div class="cardart-search">
           <input id="p_cardartQ" type="text" placeholder="Cerca design o incolla link CardArt" autocomplete="off">
         </div>
+        <div class="cardart-chips" data-for="p_cardartQ">
+          <button type="button" data-cardart-chip="Visa">Visa</button>
+          <button type="button" data-cardart-chip="Mastercard">Mastercard</button>
+          <button type="button" data-cardart-chip="Amex">Amex</button>
+          <button type="button" data-cardart-chip="Revolut">Revolut</button>
+          <button type="button" data-cardart-chip="UniCredit">UniCredit</button>
+          <button type="button" data-cardart-chip="Intesa">Intesa</button>
+          <button type="button" data-cardart-chip="Fineco">Fineco</button>
+          <button type="button" data-cardart-chip="N26">N26</button>
+        </div>
         <div class="cardart-results" id="p_cardartR" hidden></div>
         <p class="hint cardart-more"><a href="https://cardart.cc/explore" target="_blank" rel="noopener noreferrer">Apri CardArt per cercare</a></p>
         <button type="button" class="danger" id="p_imgDel" hidden>Rimuovi immagine</button>
@@ -171,6 +193,16 @@
         <label class="field"><span>Foto o immagine CardArt</span><input id="k_img" type="file" accept="image/*"></label>
         <div class="cardart-search">
           <input id="k_cardartQ" type="text" placeholder="Cerca design o incolla link CardArt" autocomplete="off">
+        </div>
+        <div class="cardart-chips" data-for="k_cardartQ">
+          <button type="button" data-cardart-chip="Visa">Visa</button>
+          <button type="button" data-cardart-chip="Mastercard">Mastercard</button>
+          <button type="button" data-cardart-chip="Amex">Amex</button>
+          <button type="button" data-cardart-chip="Revolut">Revolut</button>
+          <button type="button" data-cardart-chip="UniCredit">UniCredit</button>
+          <button type="button" data-cardart-chip="Intesa">Intesa</button>
+          <button type="button" data-cardart-chip="Fineco">Fineco</button>
+          <button type="button" data-cardart-chip="N26">N26</button>
         </div>
         <div class="cardart-results" id="k_cardartR" hidden></div>
         <p class="hint cardart-more"><a href="https://cardart.cc/explore" target="_blank" rel="noopener noreferrer">Apri CardArt per cercare</a></p>
@@ -299,6 +331,14 @@
       <button class="primary" id="s_cardEdit" type="button">Modifica carta</button>
       <button class="danger" id="s_cardDel" type="button">Elimina carta</button>
       <p class="field-error" id="s_cardMsg" hidden></p>
+    </section>
+
+    <section class="set-block">
+      <h3>Memoria dell'app</h3>
+      <p class="hint">Le foto stanno dentro l'app. Lo spazio del telefono non c'entra.</p>
+      <p class="hint" id="s_memState"></p>
+      <button class="primary" id="s_memCompact" type="button">Comprimi ora</button>
+      <p class="field-error" id="s_memMsg" hidden></p>
     </section>
 
     <section class="set-block">

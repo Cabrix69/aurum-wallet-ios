@@ -357,7 +357,7 @@ function writeCustom(withImages) {
 
 let customRetryScheduled = false;
 function saveCustom() {
-  try { writeCustom(true); customRetryScheduled = false; return; }
+  try { writeCustom(true); customRetryScheduled = false; scheduleImagePersist(); return; }
   catch (e) {
     showError("Memoria dell'app piena: comprimo le foto e riprovo…");
     if (customRetryScheduled) return;
@@ -368,12 +368,14 @@ function saveCustom() {
       try {
         writeCustom(true);
         customRetryScheduled = false;
+        scheduleImagePersist();
         const er = document.getElementById("formErr");
         if (er) er.hidden = true;
       } catch (err) {
         try {
           writeCustom(false);
           customRetryScheduled = false;
+          scheduleImagePersist();
           showError("Carta salvata senza foto: memoria piena. Usa una foto più piccola.");
         } catch (err2) {
           customRetryScheduled = false;
@@ -469,6 +471,7 @@ function saveWallets() {
   const out = {};
   BASE.forEach(p => { if (p.wallet) out[p.id] = p.wallet; });
   try { localStorage.setItem("private.wallets.v1", JSON.stringify(out)); } catch (e) {}
+  scheduleImagePersist();
 }
 
 /* il conto bancario conserva saldo e movimenti anche dopo la chiusura */
@@ -892,7 +895,7 @@ BASE.forEach(p => { if (cardImages[p.id]) p.image = cardImages[p.id]; });
 
 let imagesRetryScheduled = false;
 function saveCardImages() {
-  try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); imagesRetryScheduled = false; return; }
+  try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); imagesRetryScheduled = false; scheduleImagePersist(); return; }
   catch (e) {
     showError("Memoria dell'app piena: comprimo le foto e riprovo…");
     if (imagesRetryScheduled) return;
@@ -903,6 +906,7 @@ function saveCardImages() {
       try {
         localStorage.setItem(IMG_KEY, JSON.stringify(cardImages));
         imagesRetryScheduled = false;
+        scheduleImagePersist();
         const er = document.getElementById("formErr");
         if (er) er.hidden = true;
       } catch (err) {
@@ -969,6 +973,7 @@ async function runCompaction(force) {
     } catch (e) {}
   }
   try { localStorage.setItem("private.imgcompact.v2", "1"); } catch (e) {}
+  scheduleImagePersist();
   compactingImages = false;
 }
 
@@ -977,6 +982,149 @@ function compactStoredImages(force) {
   return compactPromise;
 }
 setTimeout(() => compactStoredImages(false), 900);
+
+/* ---------- immagini su IndexedDB: fuori dal limite di localStorage ---------- */
+var IMG_DB_NAME = "private.wallet.images";
+var IMG_STORE = "images";
+var imgDB = null;
+var imgDBReady = false;
+var imgPersistTimer = 0;
+
+function openImageDB() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") return reject(new Error("no idb"));
+    const req = indexedDB.open(IMG_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IMG_STORE)) db.createObjectStore(IMG_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("idb"));
+  });
+}
+
+function idbPutMany(entries) {
+  return new Promise((resolve, reject) => {
+    if (!imgDB || !entries.length) return resolve();
+    try {
+      const tx = imgDB.transaction(IMG_STORE, "readwrite");
+      const store = tx.objectStore(IMG_STORE);
+      entries.forEach(item => store.put(item[1], item[0]));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("idb"));
+      tx.onabort = () => reject(tx.error || new Error("idb"));
+    } catch (e) { reject(e); }
+  });
+}
+
+function idbGetAll() {
+  return new Promise((resolve, reject) => {
+    if (!imgDB) return resolve({});
+    try {
+      const tx = imgDB.transaction(IMG_STORE, "readonly");
+      const store = tx.objectStore(IMG_STORE);
+      const keysReq = store.getAllKeys();
+      const valsReq = store.getAll();
+      tx.oncomplete = () => {
+        const out = {};
+        const keys = keysReq.result || [];
+        const vals = valsReq.result || [];
+        keys.forEach((k, i) => { out[String(k)] = vals[i]; });
+        resolve(out);
+      };
+      tx.onerror = () => reject(tx.error || new Error("idb"));
+    } catch (e) { reject(e); }
+  });
+}
+
+function idbClear() {
+  return new Promise((resolve, reject) => {
+    if (!imgDB) return resolve();
+    try {
+      const tx = imgDB.transaction(IMG_STORE, "readwrite");
+      tx.objectStore(IMG_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("idb"));
+    } catch (e) { reject(e); }
+  });
+}
+
+function applyImageEntries(map) {
+  let changed = false;
+  Object.keys(map || {}).forEach(key => {
+    const val = map[key];
+    if (typeof val !== "string" || !val) return;
+    const parts = String(key).split(":");
+    if (parts[0] === "b") {
+      cardImages[parts[1]] = val;
+      const p = BASE.find(x => x.id === parts[1]);
+      if (p) p.image = val;
+      changed = true;
+    } else if (parts[0] === "c") {
+      const p = custom.find(x => x.id === parts[1]);
+      if (p) { p.image = val; changed = true; }
+    } else if (parts[0] === "r") {
+      const owner = allPasses().find(x => x.id === parts[1]);
+      if (owner && owner.wallet && Array.isArray(owner.wallet.tx)) {
+        const t = owner.wallet.tx.find(x => x.id === parts[2]);
+        if (t) { t.receipt = val; changed = true; }
+      }
+    }
+  });
+  return changed;
+}
+
+function stripImageStorage() {
+  try { localStorage.removeItem(IMG_KEY); } catch (e) {}
+  try {
+    const data = custom.map(p => {
+      const q = { ...p };
+      delete q.image;
+      if (q.wallet && Array.isArray(q.wallet.tx)) {
+        q.wallet = { ...q.wallet, tx: q.wallet.tx.map(t => { const x = { ...t }; delete x.receipt; return x; }) };
+      }
+      return q;
+    });
+    localStorage.setItem(STORE, JSON.stringify(data));
+  } catch (e) {}
+  try {
+    const out = {};
+    BASE.forEach(p => {
+      if (!p.wallet) return;
+      out[p.id] = { ...p.wallet, tx: (p.wallet.tx || []).map(t => { const x = { ...t }; delete x.receipt; return x; }) };
+    });
+    localStorage.setItem("private.wallets.v1", JSON.stringify(out));
+  } catch (e) {}
+}
+
+async function persistImages() {
+  if (!imgDBReady) return false;
+  clearTimeout(imgPersistTimer);
+  imgPersistTimer = 0;
+  const entries = collectImages();
+  try { await idbPutMany(entries); } catch (e) { return false; }
+  stripImageStorage();
+  return true;
+}
+
+function scheduleImagePersist() {
+  clearTimeout(imgPersistTimer);
+  imgPersistTimer = setTimeout(() => { persistImages(); }, 250);
+}
+
+async function initImageStore() {
+  try { imgDB = await openImageDB(); imgDBReady = true; } catch (e) { return; }
+  let map = {};
+  try { map = await idbGetAll(); } catch (e) { return; }
+  /* le immagini appena salvate in localStorage sono piu' recenti */
+  collectImages().forEach(item => { map[item[0]] = item[1]; });
+  const applied = applyImageEntries(map);
+  const entries = Object.keys(map).map(k => [k, map[k]]);
+  try { await idbPutMany(entries); } catch (e) { return; }
+  stripImageStorage();
+  if (applied) render(search.value);
+}
+setTimeout(initImageStore, 60);
 
 /* ---------- wallet: carte con saldo ---------- */
 const isWallet = p => !!p && p.tag === "Carta";
@@ -1316,6 +1464,77 @@ function render(filter) {
   empty.textContent = q ? "Nessuna tessera corrisponde alla ricerca." : (FILTER_EMPTY[cardFilter] || FILTER_EMPTY.all);
   empty.hidden = shown.length > 0;
   syncCardsToNative();
+}
+
+/* ---------- ricerca unita: movimenti di tutte le carte ---------- */
+function txSearchItems(q) {
+  const term = (q || "").trim().toLowerCase();
+  if (term.length < 2) return [];
+  const out = [];
+  allPasses().forEach(p => {
+    if (!p || !p.wallet || !Array.isArray(p.wallet.tx)) return;
+    p.wallet.tx.forEach(t => {
+      if (!t) return;
+      const when = new Date(t.date);
+      const date = Number.isNaN(when.getTime()) ? (t.date || "") : when.toLocaleDateString("it-IT", { day: "2-digit", month: "short" });
+      const hay = [t.title, t.cat, t.note, p.title, p.org, p.holder, date, euro(t.amount)].join(" ").toLowerCase();
+      if (hay.indexOf(term) >= 0) out.push({ p: p, t: t, date: date });
+    });
+  });
+  out.sort((a, b) => String(b.t.date || "").localeCompare(String(a.t.date || "")));
+  return out.slice(0, 20);
+}
+
+function renderTxSearch(q) {
+  const box = document.getElementById("txSearch");
+  if (!box) return;
+  const items = txSearchItems(q);
+  if (!items.length) { box.hidden = true; box.innerHTML = ""; return; }
+  box.innerHTML = "<h3>Movimenti</h3>" + items.map(item =>
+    '<button type="button" class="tx-hit" data-txcard="' + esc(item.p.id) + '">' +
+      '<span class="tx-hit-main"><strong>' + esc(item.t.title || "Movimento") + '</strong>' +
+      '<em>' + esc(item.p.title || "") + " · " + esc(item.date) + '</em></span>' +
+      '<span class="tx-hit-amt">' + (item.t.type === "out" ? "−" : "+") + esc(euro(item.t.amount)) + '</span>' +
+    '</button>'
+  ).join("");
+  box.hidden = false;
+}
+
+function collectImages() {
+  const out = [];
+  Object.keys(cardImages).forEach(id => { if (cardImages[id]) out.push(["b:" + id, cardImages[id]]); });
+  custom.forEach(p => {
+    if (!p) return;
+    if (p.image) out.push(["c:" + p.id, p.image]);
+    if (p.wallet && Array.isArray(p.wallet.tx)) p.wallet.tx.forEach(t => { if (t && t.receipt) out.push(["r:" + p.id + ":" + t.id, t.receipt]); });
+  });
+  BASE.forEach(p => {
+    if (p && p.wallet && Array.isArray(p.wallet.tx)) p.wallet.tx.forEach(t => { if (t && t.receipt) out.push(["r:" + p.id + ":" + t.id, t.receipt]); });
+  });
+  return out;
+}
+
+function formatMemory(n) {
+  if (!Number.isFinite(n) || n < 1024) return Math.max(0, Math.round(n || 0)) + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(0) + " KB";
+  return (n / (1024 * 1024)).toFixed(1).replace(".", ",") + " MB";
+}
+
+function paintMemory() {
+  const el = document.getElementById("s_memState");
+  if (!el) return;
+  let data = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      data += (k || "").length + (localStorage.getItem(k) || "").length;
+    }
+  } catch (e) {}
+  let bytes = 0, count = 0;
+  try {
+    collectImages().forEach(item => { if (item[1]) { count++; bytes += item[1].length; } });
+  } catch (e) {}
+  el.textContent = "Dati: " + formatMemory(data) + " · Foto: " + count + " (" + formatMemory(bytes) + ")";
 }
 
 function detailMarkup(p) {
@@ -2624,7 +2843,30 @@ document.addEventListener("keydown", e => {
   else if (sheet.classList.contains("open")) closePass();
 });
 
-search.addEventListener("input", () => render(search.value));
+search.addEventListener("input", () => {
+  render(search.value);
+  renderTxSearch(search.value);
+});
+
+const txSearchBox = document.getElementById("txSearch");
+if (txSearchBox) {
+  txSearchBox.addEventListener("click", e => {
+    const hit = e.target.closest("[data-txcard]");
+    if (hit) openPass(hit.dataset.txcard);
+  });
+}
+
+/* filtri rapidi per banca o tipo nella ricerca CardArt */
+document.addEventListener("click", e => {
+  const chip = e.target.closest("[data-cardart-chip]");
+  if (!chip) return;
+  const wrap = chip.closest(".cardart-chips");
+  const input = wrap ? document.getElementById(wrap.dataset.for) : null;
+  if (!input) return;
+  input.value = chip.getAttribute("data-cardart-chip") || "";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.focus();
+});
 
 function setSectionMenu(open) {
   if (!sectionMenu || !sectionBtn || !sectionPop) return;
@@ -4174,6 +4416,11 @@ function openSettings() {
   document.getElementById("s_bkMsg").hidden = true;
   paintCardPicker();
   paintNotify();
+  paintMemory();
+  const bk = document.getElementById("s_bkMsg");
+  if (bk) bk.hidden = true;
+  const mm = document.getElementById("s_memMsg");
+  if (mm) mm.hidden = true;
   settings.classList.add("open");
   settings.setAttribute("aria-hidden", "false");
   settings.scrollTop = 0;
@@ -4195,6 +4442,16 @@ settingsBack.addEventListener("click", closeSettings);
 
 settings.addEventListener("click", e => {
   if (e.target === settings) closeSettings();
+});
+
+const memCompactBtn = document.getElementById("s_memCompact");
+if (memCompactBtn) memCompactBtn.addEventListener("click", async () => {
+  const out = document.getElementById("s_memMsg");
+  if (out) out.hidden = true;
+  await compactStoredImages(true);
+  await persistImages();
+  paintMemory();
+  if (out) msg(out, "Memoria compattata.", true);
 });
 
 document.getElementById("s_nameBtn").addEventListener("click", () => {
@@ -4241,6 +4498,11 @@ document.getElementById("s_export").addEventListener("click", () => {
     const k = localStorage.key(i);
     if (k && (k.indexOf("private.") === 0 || k.indexOf("aurum.") === 0)) data[k] = localStorage.getItem(k);
   }
+  try {
+    const imgs = {};
+    collectImages().forEach(item => { imgs[item[0]] = item[1]; });
+    data.__images = imgs;
+  } catch (e) {}
   const blob = new Blob([JSON.stringify({ app: "PRIVATE HOUSE", v: 1, at: new Date().toISOString(), data }, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -4323,6 +4585,15 @@ document.getElementById("s_import").addEventListener("change", async e => {
       previous.forEach(([k, v]) => localStorage.setItem(k, v));
       throw writeErr;
     }
+    const imgs = data.__images;
+    if (imgs && typeof imgs === "object" && !Array.isArray(imgs)) {
+      try {
+        if (!imgDB) { imgDB = await openImageDB(); imgDBReady = true; }
+        await idbClear();
+        const entries = Object.keys(imgs).filter(k => typeof imgs[k] === "string").map(k => [k, imgs[k]]);
+        await idbPutMany(entries);
+      } catch (e) {}
+    }
     location.reload();
   } catch (err) {
     msg(out, err && err.name === "QuotaExceededError"
@@ -4367,6 +4638,8 @@ document.getElementById("s_wipe").addEventListener("click", () => {
   const keys = [];
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && (k.indexOf("private.") === 0 || k.indexOf("aurum.") === 0)) keys.push(k); }
   keys.forEach(k => localStorage.removeItem(k));
+  try { if (imgDB) imgDB.close(); } catch (e) {}
+  try { indexedDB.deleteDatabase(IMG_DB_NAME); } catch (e) {}
   location.reload();
 });
 
@@ -4380,6 +4653,11 @@ function autoBackupDownload() {
       const k = localStorage.key(i);
       if (k && (k.indexOf("private.") === 0 || k.indexOf("aurum.") === 0)) data[k] = localStorage.getItem(k);
     }
+    try {
+      const imgs = {};
+      collectImages().forEach(item => { imgs[item[0]] = item[1]; });
+      data.__images = imgs;
+    } catch (e) {}
     const blob = new Blob([JSON.stringify({ app: "PRIVATE HOUSE", v: 1, at: new Date().toISOString(), data }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
