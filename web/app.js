@@ -18,7 +18,14 @@ function saveDeletedBase() { try { localStorage.setItem(DELETED_BASE_KEY, JSON.s
 const BASE_OVERRIDES_KEY = "private.baseoverrides.v1";
 let baseOverrides = {};
 try { baseOverrides = JSON.parse(localStorage.getItem(BASE_OVERRIDES_KEY) || "{}") || {}; } catch (e) { baseOverrides = {}; }
-function saveBaseOverrides() { try { localStorage.setItem(BASE_OVERRIDES_KEY, JSON.stringify(baseOverrides)); } catch (e) {} }
+function saveBaseOverrides() {
+  try { localStorage.setItem(BASE_OVERRIDES_KEY, JSON.stringify(baseOverrides)); }
+  catch (e) {
+    showError("Memoria dell'app piena: rimuovi una foto o usa una foto più piccola.");
+    try { localStorage.removeItem("private.imgcompact.v2"); } catch (err) {}
+    setTimeout(() => { if (typeof compactStoredImages === "function") compactStoredImages(); }, 80);
+  }
+}
 
 const STORE = "private.custom.v1";
 
@@ -336,6 +343,8 @@ function saveCustom() {
     saveWallets();
   } catch (e) {
     showError("Memoria dell'app piena: rimuovi una tessera con immagine e riprova.");
+    try { localStorage.removeItem("private.imgcompact.v2"); } catch (err) {}
+    setTimeout(() => { if (typeof compactStoredImages === "function") compactStoredImages(); }, 80);
   }
 }
 
@@ -795,7 +804,7 @@ function readImage(file, max) {
       canvas.height = Math.max(1, Math.round(img.height * scale));
       canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/jpeg", 0.82));
+      resolve(canvas.toDataURL("image/jpeg", 0.78));
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("immagine non leggibile")); };
     img.src = url;
@@ -819,7 +828,7 @@ function readCardImage(file, max) {
       canvas.height = Math.max(1, Math.round(sh * scale));
       canvas.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/jpeg", 0.8));
+      resolve(canvas.toDataURL("image/jpeg", 0.78));
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("immagine non leggibile")); };
     img.src = url;
@@ -830,13 +839,79 @@ function readCardImage(file, max) {
 const IMG_KEY = "private.cardimg.v1";
 let cardImages = {};
 try { cardImages = JSON.parse(localStorage.getItem(IMG_KEY) || "{}") || {}; } catch (e) { cardImages = {}; }
+/* una sola copia dell'immagine per le carte base: libera spazio */
+let baseImagesMoved = false;
+BASE.forEach(p => {
+  const ov = baseOverrides[p.id];
+  if (!ov || typeof ov !== "object" || !("image" in ov)) return;
+  if (ov.image && !cardImages[p.id]) cardImages[p.id] = ov.image;
+  delete ov.image;
+  baseImagesMoved = true;
+});
+if (baseImagesMoved) {
+  try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); } catch (e) {}
+  saveBaseOverrides();
+}
 BASE.forEach(p => { if (cardImages[p.id]) p.image = cardImages[p.id]; });
 
 function saveCardImages() {
-  try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); } catch (e) {
+  try { localStorage.setItem(IMG_KEY, JSON.stringify(cardImages)); }
+  catch (e) {
     showError("Memoria dell'app piena: usa una foto più piccola.");
+    if (!compactingImages) {
+      try { localStorage.removeItem("private.imgcompact.v2"); } catch (err) {}
+      setTimeout(() => { if (typeof compactStoredImages === "function") compactStoredImages(); }, 80);
+    }
   }
 }
+
+/* riduce le immagini gia' salvate: stessa resa, meno spazio */
+function compactImageData(src, max, quality) {
+  return new Promise(resolve => {
+    if (typeof src !== "string" || !/^data:image\//i.test(src)) return resolve(src);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        if (scale >= 1) return resolve(src);
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", quality));
+      } catch (e) { resolve(src); }
+    };
+    img.onerror = () => resolve(src);
+    img.src = src;
+  });
+}
+
+let compactingImages = false;
+async function compactStoredImages() {
+  if (compactingImages || localStorage.getItem("private.imgcompact.v2")) return;
+  compactingImages = true;
+  let changed = false;
+  const jobs = [];
+  Object.keys(cardImages).forEach(id => {
+    const before = cardImages[id];
+    if (typeof before !== "string" || !/^data:image\//i.test(before)) return;
+    jobs.push(compactImageData(before, 1000, 0.72).then(v => {
+      if (v && v !== before) { cardImages[id] = v; changed = true; }
+    }));
+  });
+  custom.forEach(p => {
+    const before = p && p.image;
+    if (typeof before !== "string" || !/^data:image\//i.test(before)) return;
+    jobs.push(compactImageData(before, 1000, 0.72).then(v => {
+      if (v && v !== before) { p.image = v; BASE.forEach(b => { if (b.id === p.id) b.image = v; }); changed = true; }
+    }));
+  });
+  if (jobs.length) await Promise.all(jobs);
+  if (changed) { saveCardImages(); saveCustom(); }
+  try { localStorage.setItem("private.imgcompact.v2", "1"); } catch (e) {}
+  compactingImages = false;
+}
+setTimeout(compactStoredImages, 1200);
 
 /* ---------- wallet: carte con saldo ---------- */
 const isWallet = p => !!p && p.tag === "Carta";
@@ -1840,24 +1915,24 @@ modes.addEventListener("click", e => {
 
 document.getElementById("t_img").addEventListener("change", async e => {
   const file = e.target.files && e.target.files[0];
-  try { pendingImage = file ? await readCardImage(file, 1400) : null; } catch (err) { pendingImage = null; }
+  try { pendingImage = file ? await readCardImage(file, 1200) : null; } catch (err) { pendingImage = null; }
 });
 
   document.getElementById("c_img").addEventListener("change", async e => {
   const file = e.target.files && e.target.files[0];
-  try { pendingImage = file ? await readCardImage(file, 1400) : null; } catch (err) { pendingImage = null; }
+  try { pendingImage = file ? await readCardImage(file, 1200) : null; } catch (err) { pendingImage = null; }
   document.getElementById("c_imgDel").hidden = !pendingImage;
 });
 
 document.getElementById("p_img").addEventListener("change", async e => {
   const file = e.target.files && e.target.files[0];
-  try { pendingImage = file ? await readCardImage(file, 1400) : null; } catch (err) { pendingImage = null; }
+  try { pendingImage = file ? await readCardImage(file, 1200) : null; } catch (err) { pendingImage = null; }
   document.getElementById("p_imgDel").hidden = !pendingImage;
 });
 
 document.getElementById("k_img").addEventListener("change", async e => {
   const file = e.target.files && e.target.files[0];
-  try { pendingImage = file ? await readCardImage(file, 1400) : null; } catch (err) { pendingImage = null; }
+  try { pendingImage = file ? await readCardImage(file, 1200) : null; } catch (err) { pendingImage = null; }
   document.getElementById("k_imgDel").hidden = !pendingImage;
 });
 
@@ -1870,8 +1945,10 @@ function cardArtIdFromInput(raw) {
   return "";
 }
 
+const CARDART_REMOTE = "https://aurum-house-portafoglio-8bsp3f-preview.freebuff.site";
+
 function cardArtImageUrl(id) {
-  return `/api/cardart-image?id=${encodeURIComponent(id)}`;
+  return `${CARDART_REMOTE}/api/cardart-image?id=${encodeURIComponent(id)}`;
 }
 
 function cardArtImageLoads(url) {
@@ -1920,16 +1997,16 @@ window.__cardImageResult = function (result) {
 async function cardArtAppliedImage(id) {
   const nativeImage = await nativeCardArtImage(id);
   if (nativeImage) {
-    try { return await readCardImageFromUrl(nativeImage, 1400); }
+    try { return await readCardImageFromUrl(nativeImage, 1200); }
     catch (e) { return nativeImage; }
   }
   const proxied = cardArtImageUrl(id);
   if (await cardArtImageLoads(proxied)) {
-    try { return await readCardImageFromUrl(proxied, 1400); }
+    try { return await readCardImageFromUrl(proxied, 1200); }
     catch (e) {}
   }
   const direct = cardArtDownloadUrl(id);
-  try { return await readCardImageFromUrl(direct, 1400); }
+  try { return await readCardImageFromUrl(direct, 1200); }
   catch (e) {}
   if (await cardArtImageLoads(direct)) return direct;
   throw new Error("cardart non raggiungibile");
@@ -1962,7 +2039,7 @@ async function hydrateCardImages() {
       const src = await nativeCardArtImage(job.id);
       if (!src) return;
       let data = src;
-      try { data = await readCardImageFromUrl(src, 1400); } catch (e) {}
+      try { data = await readCardImageFromUrl(src, 1200); } catch (e) {}
       job.apply(data);
       changed = true;
     } catch (e) {}
@@ -2003,7 +2080,7 @@ async function readCardImageFromUrl(url, max) {
       canvas.width = Math.max(1, Math.round(sw * scale));
       canvas.height = Math.max(1, Math.round(sh * scale));
       canvas.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL("image/jpeg", 0.8));
+      resolve(canvas.toDataURL("image/jpeg", 0.78));
     };
     img.onerror = () => reject(new Error("immagine non leggibile"));
     img.src = url;
@@ -2014,8 +2091,12 @@ async function fetchCardArtPage(query, cursor) {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
   if (cursor) params.set("cursor", cursor);
-  const res = await fetch(`/api/cardart?${params.toString()}`);
-  if (!res.ok) throw new Error("ricerca fallita");
+  let res = null;
+  try { res = await fetch(`/api/cardart?${params.toString()}`); } catch (e) {}
+  if (!res || !res.ok) {
+    try { res = await fetch(`${CARDART_REMOTE}/api/cardart?${params.toString()}`); } catch (e) {}
+  }
+  if (!res || !res.ok) throw new Error("ricerca fallita");
   const html = await res.text();
   const doc = new DOMParser().parseFromString(html, "text/html");
   const cards = [];
@@ -2369,7 +2450,7 @@ form.addEventListener("submit", async e => {
     if (editing) {
       if (editIsBase) {
         const baseCard = BASE.find(x => x.id === editing.id);
-        if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; const __o = { ...p }; delete __o.wallet; baseOverrides[baseCard.id] = __o; saveBaseOverrides(); saveWallets(); }
+        if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; if (p.image) cardImages[baseCard.id] = p.image; else delete cardImages[baseCard.id]; const __o = { ...p }; delete __o.wallet; delete __o.image; baseOverrides[baseCard.id] = __o; saveCardImages(); saveBaseOverrides(); saveWallets(); }
       } else {
         custom = custom.map(x => (x.id === editing.id ? p : x));
       }
@@ -2456,7 +2537,7 @@ form.addEventListener("submit", async e => {
   if (editing) {
     if (editIsBase) {
       const baseCard = BASE.find(x => x.id === editing.id);
-      if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; const __o = { ...p }; delete __o.wallet; baseOverrides[baseCard.id] = __o; saveBaseOverrides(); saveWallets(); }
+      if (baseCard) { const __w = baseCard.wallet; Object.assign(baseCard, p); baseCard.wallet = __w; if (!editing.custom) delete baseCard.custom; if (p.image) cardImages[baseCard.id] = p.image; else delete cardImages[baseCard.id]; const __o = { ...p }; delete __o.wallet; delete __o.image; baseOverrides[baseCard.id] = __o; saveCardImages(); saveBaseOverrides(); saveWallets(); }
     } else {
       custom = custom.map(x => (x.id === editing.id ? p : x));
     }
@@ -3419,7 +3500,7 @@ sheetBody.addEventListener("click", e => {
     } else if (wd.dataset.wd === "copy") {
       const iban = p.iban || "";
       if (!iban) { wd.textContent = "Nessun IBAN"; return; }
-      const done = () => { wd.textContent = "Copiato"; setTimeout(() => { wd.textContent = "Copia IBAN"; }, 1400); };
+      const done = () => { wd.textContent = "Copiato"; setTimeout(() => { wd.textContent = "Copia IBAN"; }, 1200); };
       const fail = () => { wd.textContent = "Copia non riuscita"; setTimeout(() => { wd.textContent = "Copia IBAN"; }, 1800); };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(iban).then(done, fail);
       else fail();
@@ -3452,7 +3533,7 @@ cardImg.addEventListener("change", async () => {
   const id = cardImgTarget;
   cardImgTarget = null;
   let data = null;
-  try { data = await readCardImage(f, 1400); } catch (e) { return; }
+  try { data = await readCardImage(f, 1200); } catch (e) { return; }
   if (!data) return;
   const p = allPasses().find(x => x.id === id);
   if (!p) return;
