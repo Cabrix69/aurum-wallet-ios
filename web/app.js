@@ -2868,6 +2868,63 @@ document.addEventListener("click", e => {
   input.focus();
 });
 
+/* ---------- swipe da sinistra a destra: chiude il pannello aperto ---------- */
+let backSwipe = null;
+
+function backPanel() {
+  if (paySheet.classList.contains("open")) return "";
+  if (moveSheet.classList.contains("open")) return "move";
+  if (manage.classList.contains("open")) return "manage";
+  if (settings.classList.contains("open")) return "settings";
+  if (composer.classList.contains("open")) return "composer";
+  if (sheet.classList.contains("open")) return "sheet";
+  return "";
+}
+
+function closeBackPanel(name) {
+  if (name === "move") closeMove();
+  else if (name === "manage") closeManage();
+  else if (name === "settings") closeSettings();
+  else if (name === "composer") closeComposer(false);
+  else if (name === "sheet") closePass();
+}
+
+function backStart(e) {
+  if (e.touches.length !== 1) return;
+  const panel = backPanel();
+  if (!panel) return;
+  const t = e.touches[0];
+  if (t.clientX > 44) return;
+  backSwipe = { panel: panel, x: t.clientX, y: t.clientY, active: false, done: false };
+}
+
+function backMove(e) {
+  const d = backSwipe;
+  if (!d || d.done) return;
+  const t = e.touches[0];
+  if (!t) return;
+  const dx = t.clientX - d.x;
+  const dy = t.clientY - d.y;
+  if (!d.active) {
+    if (Math.abs(dy) > 50) { backSwipe = null; return; }
+    if (dx > 12 && dx > Math.abs(dy) * 1.2) d.active = true;
+    else return;
+  }
+  if (e.cancelable) e.preventDefault();
+  if (dx > 70) {
+    d.done = true;
+    closeBackPanel(d.panel);
+    backSwipe = null;
+  }
+}
+
+function backEnd() { backSwipe = null; }
+
+document.addEventListener("touchstart", backStart, { capture: true, passive: true });
+document.addEventListener("touchmove", backMove, { capture: true, passive: false });
+document.addEventListener("touchend", backEnd, true);
+document.addEventListener("touchcancel", backEnd, true);
+
 function setSectionMenu(open) {
   if (!sectionMenu || !sectionBtn || !sectionPop) return;
   sectionMenu.classList.toggle("open", open);
